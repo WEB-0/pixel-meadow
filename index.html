@@ -31,7 +31,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
 </header>
 <section class="block projectbar" aria-label="프로젝트"><div class="chips"><strong>프로젝트</strong>
  <input id="projectName" maxlength="80" aria-label="프로젝트 이름" value="나의 픽셀 정원">
- <button class="btn btn-primary" id="saveProject">프로젝트 저장</button><button class="btn" id="openProject">불러오기</button>
+ <button class="btn btn-primary" id="saveProject" aria-keyshortcuts="Control+S Meta+S" title="프로젝트 저장 (Ctrl+S / ⌘S)">프로젝트 저장</button><button class="btn" id="openProject">불러오기</button>
  <input type="file" id="projectFile" accept=".meadow,.json,application/json" hidden>
  <button class="chip" id="openVoxel">◇ 복셀 작업대</button></div>
  <p class="foot" id="projectStatus" role="status">자동 저장 확인 중…</p><p class="notice" id="fileStatus" role="status"></p></section>
@@ -1394,9 +1394,21 @@ async function flushDraft(){
 for(const [sel,ev] of [['#projectName','input'],['#customHex','input'],['#ink','input'],['#vInk','input'],['#fps','change'],['#exportScale','change'],['#framePick','change'],['#sheetView','click'],['#bank','click'],['#mapErase','click']])$(sel).addEventListener(ev,markProject);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushDraft()});
 window.addEventListener('pagehide',flushDraft);
-$('#saveProject').onclick=()=>{try{const json=packProject(),name=$('#projectName').value.trim().replace(/[^\p{L}\p{N}_. -]/gu,'_')||'pixel-meadow';
- saveBlob(new Blob([json],{type:'application/json'}),name+'.meadow');$('#fileStatus').textContent='프로젝트 파일을 내려받았습니다.'}
- catch(e){$('#fileStatus').textContent='저장 실패: '+e.message}};
+function saveProjectFile(){
+ try{
+  const json=packProject();
+  const name=$('#projectName').value.trim().replace(/(?:\.meadow)+$/i,'').trim().replace(/[^\p{L}\p{N}_. -]/gu,'_')||'pixel-meadow';
+  saveBlob(new Blob([json],{type:'application/json'}),name+'.meadow');
+  $('#fileStatus').textContent='프로젝트 파일을 내려받았습니다.';
+ }catch(e){$('#fileStatus').textContent='저장 실패 · '+e.message}
+}
+$('#saveProject').onclick=saveProjectFile;
+document.addEventListener('keydown',e=>{
+ if(e.defaultPrevented||!projectReady||$('main').inert||$('#userGuide').open)return;
+ if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||(e.key.toLowerCase()!=='s'&&e.code!=='KeyS'))return;
+ e.preventDefault();
+ if(!e.repeat&&!e.isComposing&&e.keyCode!==229)saveProjectFile();
+});
 $('#openProject').onclick=()=>$('#projectFile').click();
 $('#projectFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  if((changeId||state.frames.length||m.tiles.length||vox.cells.some(Boolean))&&!confirm('불러온 프로젝트로 현재 작업을 바꿀까요? 보관할 작업은 먼저 파일로 저장하세요.'))return;

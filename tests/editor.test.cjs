@@ -19,7 +19,8 @@ async function downloadJSON(page, action) {
   const pending = page.waitForEvent('download');
   await action();
   const file = await pending;
-  return { name: file.suggestedFilename(), data: JSON.parse(await readFile(await file.path(), 'utf8')) };
+  const path = await file.path();
+  return { name: file.suggestedFilename(), path, data: JSON.parse(await readFile(path, 'utf8')) };
 }
 
 test('타일을 빠르게 칠하고 지워도 중간 칸과 한 획 단위의 배치 취소를 유지한다', async t => {
@@ -59,4 +60,54 @@ test('타일을 빠르게 칠하고 지워도 중간 칸과 한 획 단위의 �
   await page.click('#mapUndo');
   await stroke([0, 2], [-1, 2], [9, 2]);
   assert.deepEqual(await occupied(), [24, 33]);
+});
+
+test('프로젝트 저장 단축키와 버튼이 같은 편집 상태를 저장하고 복원한다', async t => {
+  const page = await openEditor(t);
+  await page.click('#sample');
+  await page.selectOption('#fps', '12');
+  await page.click('#mapDesk summary');
+  await page.click('#exampleMap');
+  await page.click('#voxelDesk summary');
+  await page.click('#vSamples button:first-child');
+  await page.fill('#projectName', '봄 정원.meadow');
+
+  const clicked = await downloadJSON(page, () => page.click('#saveProject'));
+  assert.equal(clicked.name, '봄 정원.meadow');
+  assert.equal(clicked.data.frames.length, 4);
+  assert.equal(clicked.data.view.fps, 12);
+  assert.ok(clicked.data.map.ids.some(Boolean));
+  assert.ok(clicked.data.voxel.cells.some(Boolean));
+
+  const key = options => page.evaluate(options => {
+    const event = new KeyboardEvent('keydown', { code: 'KeyS', key: 'ㄴ', bubbles: true, cancelable: true, ...options });
+    document.activeElement.dispatchEvent(event);
+    return event.defaultPrevented;
+  }, options);
+  await page.focus('#projectName');
+  const saved = await downloadJSON(page, () => page.keyboard.press('Control+s'));
+  assert.deepEqual(saved.data, clicked.data);
+  const hangul = await downloadJSON(page, () => key({ metaKey: true }));
+  assert.deepEqual(hangul.data, clicked.data);
+  assert.equal(await page.locator('#projectName').evaluate(el => el === document.activeElement), true);
+
+  await page.fill('#projectName', '다른 이름');
+  await page.selectOption('#fps', '4');
+  page.once('dialog', dialog => dialog.accept());
+  await page.setInputFiles('#projectFile', saved.path);
+  await page.waitForFunction(() => document.querySelector('#fileStatus').textContent.includes('열었습니다'));
+  const restored = await downloadJSON(page, () => page.click('#saveProject'));
+  assert.deepEqual(restored.data, clicked.data);
+
+  // 저장 링크를 누르는 횟수를 동기적으로 확인합니다.
+  await page.evaluate(() => {
+    window.saves = 0;
+    HTMLAnchorElement.prototype.click = () => window.saves++;
+  });
+  await key({ ctrlKey: true, isComposing: true });
+  await key({ metaKey: true, repeat: true });
+  assert.equal(await key({ ctrlKey: true, shiftKey: true }), false);
+  assert.equal(await key({ ctrlKey: true, altKey: true }), false);
+  assert.equal(await key({}), false);
+  assert.equal(await page.evaluate(() => window.saves), 0);
 });
