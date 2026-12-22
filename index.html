@@ -154,7 +154,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
 </div>
 <details id="mapDesk" class="block mapdesk"><summary>▦ 타일맵 작업대</summary>
   <p class="foot">프레임을 타일로 등록하고, 타일을 골라 지도에 그리세요. 등록한 타일은 원본 편집과 별도로 보관됩니다.</p>
-  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" title="한 획, 지도 크기 변경, 예시 지도 배치를 되돌립니다" disabled>배치 취소</button></div>
+  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" title="한 획, 지도 크기 변경, 예시 지도 배치를 되돌립니다" disabled>배치 취소</button><button class="chip" id="mapRedo" title="취소한 지도 변경을 다시 적용합니다" disabled>다시 실행</button></div>
   <div id="bank" class="bank" aria-label="등록된 타일"></div>
   <div class="chips"><button class="chip" id="exampleTiles">＋ 초원 타일 6종</button><button class="chip" id="exampleMap">초원 예시 지도 열기</button></div>
   <div class="chips"><label>열 <input id="mapCols" type="number" min="1" max="64" value="12"></label><label>행 <input id="mapRows" type="number" min="1" max="64" value="8"></label>
@@ -878,13 +878,13 @@ $('#extract').onclick=()=>{
 };
 
 // A separate map document: stable one-based tile IDs, zero means an empty cell.
-const mapDoc={cols:12,rows:8,size:16,ids:Array(96).fill(0),tiles:[],active:0,undo:[]};
+const mapDoc={cols:12,rows:8,size:16,ids:Array(96).fill(0),tiles:[],active:0,undo:[],redo:[]};
 let mapStroke=null;
 const mapOut=$('#mapOut'),m=mapDoc;
 function openMap(){ $('#mapDesk').open=true;$('#mapDesk').scrollIntoView({block:'start'}) }
 $('#openMap').onclick=openMap;
 function mapButtons(){
- $('#mapErase').classList.toggle('active',!m.active);$('#mapUndo').disabled=!m.undo.length;
+ $('#mapErase').classList.toggle('active',!m.active);syncMapHistory();
  $('#bank').replaceChildren(...m.tiles.map((src,i)=>{
  const b=document.createElement('button');b.className='chip'+(m.active===i+1?' active':'');b.title='타일 '+(i+1);
  const icon=document.createElement('canvas');icon.width=icon.height=36;const cx=icon.getContext('2d');cx.imageSmoothingEnabled=false;cx.drawImage(src,0,0,36,36);
@@ -902,7 +902,13 @@ function drawMap(target,step,grid){
  for(let y=0;y<target.height;y+=step)cx.fillRect(0,y,target.width,1)}
 }
 function refreshMap(){drawMap(mapOut,24,true);mapButtons();markProject()}
+function syncMapHistory(){
+ $('#mapUndo').disabled=!m.undo.length;
+ $('#mapRedo').disabled=!m.redo.length;
+}
+function mapLayout(){return {cols:m.cols,rows:m.rows,size:m.size,ids:m.ids}}
 function rememberMap(change){
+ m.redo.length=0;
  m.undo.push(change);if(m.undo.length>80)m.undo.shift();
 }
 function syncMapSize(){
@@ -912,7 +918,7 @@ function replaceLayout(cols,rows,size,ids){
  mapStroke=null;
  if(cols!==m.cols||rows!==m.rows||size!==m.size||ids.some((id,k)=>id!==m.ids[k])){
   // 배치 전체를 바꿀 때는 기존 배열을 그대로 보관합니다. 등록된 타일 목록은 유지합니다.
-  rememberMap({cols:m.cols,rows:m.rows,size:m.size,ids:m.ids});
+  rememberMap(mapLayout());
   Object.assign(m,{cols,rows,size,ids});
  }
  syncMapSize();refreshMap();
@@ -950,23 +956,30 @@ function placeTile(e){
   if(!before.has(k))before.set(k,m.ids[k]);
   m.ids[k]=m.active;changed=true;
  }
- if(changed){drawMap(mapOut,24,true);$('#mapUndo').disabled=false;markProject()}
+ if(changed){drawMap(mapOut,24,true);syncMapHistory();markProject()}
 }
 mapOut.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;if(!m.tiles.length){$('#mapMsg').textContent='먼저 프레임을 타일로 등록해주세요.';return}
  mapStroke={id:e.pointerId,before:new Map()};mapOut.setPointerCapture(e.pointerId);placeTile(e)};
 mapOut.onpointermove=e=>{if(mapStroke?.id===e.pointerId)placeTile(e)};
 mapOut.onlostpointercapture=()=>mapStroke=null;
-$('#mapUndo').onclick=()=>{
- const prev=m.undo.pop();if(!prev)return;
+function restoreMap(from,to,message){
+ const change=from.pop();if(!change)return;
  mapStroke=null;
- if(prev.before){
-  for(const [k,id] of prev.before)m.ids[k]=id;
+ if(change.before){
+  // 변경된 칸만 교환해 반대 방향에서도 같은 획을 복원합니다.
+  for(const [k,id] of change.before){
+   change.before.set(k,m.ids[k]);m.ids[k]=id;
+  }
+  to.push(change);
  }else{
-  Object.assign(m,prev);syncMapSize();
+  to.push(mapLayout());
+  Object.assign(m,change);syncMapSize();
  }
  refreshMap();
- $('#mapMsg').textContent='배치를 되돌렸어요. '+m.cols+'열 × '+m.rows+'행 · 타일 '+m.size+' px';
-};
+ $('#mapMsg').textContent=message+' '+m.cols+'열 × '+m.rows+'행 · 타일 '+m.size+' px';
+}
+$('#mapUndo').onclick=()=>restoreMap(m.undo,m.redo,'배치를 되돌렸어요.');
+$('#mapRedo').onclick=()=>restoreMap(m.redo,m.undo,'배치를 다시 적용했어요.');
 $('#mapPNG').onclick=()=>{const c=document.createElement('canvas');drawMap(c,m.size,false);savePNG(c,'tilemap.png')};
 const atlasCols=()=>Math.min(16,m.tiles.length);
 $('#atlasPNG').onclick=()=>{const c=document.createElement('canvas'),cols=atlasCols();if(!cols)return;
@@ -1392,7 +1405,7 @@ function applyProject({p,imgs}){
  else{state.frames=[];layers=[];frameIndex=null;out._sheet=null;out.removeAttribute('width');out.removeAttribute('height');$('#placeholder').style.display='';
  for(const id of ['run','download','gif','registerAll','extract','vFromFrame'])$('#'+id).disabled=true;
  $('#desk').hidden=$('#playbar').hidden=true;$('#sheetWrap').style.display='none';drop.querySelector('b').textContent='사진 선택 또는 끌어놓기';$('#info').textContent='사진을 넣거나 빈 도트 프레임을 만들어 보세요.'}
- Object.assign(m,{cols:a.cols,rows:a.rows,size:a.size,ids:a.ids,tiles:a.tiles.map(i=>imgs[i]),active:a.active,undo:[]});
+ Object.assign(m,{cols:a.cols,rows:a.rows,size:a.size,ids:a.ids,tiles:a.tiles.map(i=>imgs[i]),active:a.active,undo:[],redo:[]});
  mapStroke=null;syncMapSize();refreshMap();$('#mapMsg').textContent='';
  Object.assign(vox,{cells:b.cells,z:b.z,turn:b.turn,undo:[]});
  for(const k of Object.keys(cameraDefaults))camera[k]=b.camera?b.camera[k]:cameraDefaults[k]+(k==='yaw'?b.turn*Math.PI/2:0);

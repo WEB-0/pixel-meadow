@@ -51,6 +51,9 @@ test('타일을 빠르게 칠하고 지워도 중간 칸과 한 획 단위의 �
   assert.deepEqual(await occupied(), [13, 14, 20]);
   await page.click('#mapUndo');
   assert.deepEqual(await occupied(), row);
+  await page.click('#mapRedo');
+  assert.deepEqual(await occupied(), [13, 14, 20]);
+  await page.click('#mapUndo');
   await page.click('#mapUndo');
   assert.deepEqual(await occupied(), []);
 
@@ -149,4 +152,50 @@ test('지도 자르기와 예시 교체를 되돌리면 잘린 칸과 이전 획
   await undo.click();
   assert.deepEqual((await readMap()).tileIds, Array(96).fill(0));
   assert.equal(await undo.isEnabled(), false);
+});
+
+test('타일맵에서 취소한 획과 크기 변경을 다시 실행하고 새로 칠하면 다시 실행 기록을 지운다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  await page.click('#exampleTiles');
+  const undo = page.locator('#mapUndo');
+  const redo = page.locator('#mapRedo');
+  const readMap = async () => (await downloadJSON(page, () => page.click('#mapJSON'))).data;
+  const paint = async col => {
+    const canvas = page.locator('#mapOut');
+    const { width, height } = await canvas.boundingBox();
+    const cols = Number(await page.inputValue('#mapCols'));
+    const rows = Number(await page.inputValue('#mapRows'));
+    await canvas.click({ position: { x: (col + 0.5) * width / cols, y: height / (2 * rows) } });
+  };
+  await paint(0);
+  const painted = await readMap();
+  assert.ok(painted.tileIds[0]);
+  await page.fill('#mapCols', '15');
+  await page.click('#resizeMap');
+  const wider = await readMap();
+  assert.equal(wider.columns, 15);
+  page.once('dialog', dialog => dialog.accept());
+  await page.click('#exampleMap');
+  const example = await readMap();
+  await undo.click();
+  await undo.click();
+  await undo.click();
+  assert.equal((await readMap()).tileIds[0], 0);
+  assert.equal(await redo.count(), 1);
+  await redo.click();
+  assert.deepEqual(await readMap(), painted);
+  await redo.click();
+  assert.deepEqual(await readMap(), wider);
+  assert.equal(await page.inputValue('#mapCols'), '15');
+  await redo.click();
+  assert.deepEqual(await readMap(), example);
+  assert.equal(await redo.isDisabled(), true);
+  await undo.click();
+  await paint(0); // 이미 같은 타일인 칸
+  assert.equal(await redo.isEnabled(), true);
+  await paint(1);
+  assert.equal(await redo.isDisabled(), true);
+  await undo.click();
+  assert.deepEqual(await readMap(), wider);
 });
