@@ -111,3 +111,42 @@ test('프로젝트 저장 단축키와 버튼이 같은 편집 상태를 저장�
   assert.equal(await key({}), false);
   assert.equal(await page.evaluate(() => window.saves), 0);
 });
+
+test('지도 자르기와 예시 교체를 되돌리면 잘린 칸과 이전 획도 복구된다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  await page.click('#exampleTiles');
+  const readMap = async () => (await downloadJSON(page, () => page.click('#mapJSON'))).data;
+  const undo = page.locator('#mapUndo');
+  const canvas = page.locator('#mapOut');
+  await canvas.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const box = await canvas.boundingBox();
+  await page.mouse.click(box.x + box.width * 0.95, box.y + box.height * 0.95);
+  const original = await readMap();
+  assert.ok(original.tileIds.at(-1));
+
+  await page.fill('#mapCols', '5');
+  await page.fill('#mapRows', '3');
+  await page.selectOption('#tileSize', '32');
+  page.once('dialog', dialog => dialog.accept());
+  await page.click('#resizeMap');
+  const small = await readMap();
+  assert.deepEqual([small.columns, small.rows, small.tileSize], [5, 3, 32]);
+  assert.deepEqual(small.tileIds, Array(15).fill(0));
+  assert.equal(await undo.isEnabled(), true);
+
+  await page.click('#resizeMap'); // 바뀐 값 없이 다시 적용해도 취소 기록은 그대로
+  await page.click('#exampleMap');
+  await undo.click();
+  assert.deepEqual(await readMap(), small);
+  await undo.click();
+  assert.deepEqual(await readMap(), original);
+  assert.equal(await page.inputValue('#mapCols'), '12');
+  assert.equal(await page.inputValue('#mapRows'), '8');
+  assert.equal(await page.inputValue('#tileSize'), '16');
+  const saved = await downloadJSON(page, () => page.click('#saveProject'));
+  assert.deepEqual(saved.data.map.ids, original.tileIds);
+  await undo.click();
+  assert.deepEqual((await readMap()).tileIds, Array(96).fill(0));
+  assert.equal(await undo.isEnabled(), false);
+});

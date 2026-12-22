@@ -154,7 +154,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
 </div>
 <details id="mapDesk" class="block mapdesk"><summary>▦ 타일맵 작업대</summary>
   <p class="foot">프레임을 타일로 등록하고, 타일을 골라 지도에 그리세요. 등록한 타일은 원본 편집과 별도로 보관됩니다.</p>
-  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" disabled>배치 취소</button></div>
+  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" title="한 획, 지도 크기 변경, 예시 지도 배치를 되돌립니다" disabled>배치 취소</button></div>
   <div id="bank" class="bank" aria-label="등록된 타일"></div>
   <div class="chips"><button class="chip" id="exampleTiles">＋ 초원 타일 6종</button><button class="chip" id="exampleMap">초원 예시 지도 열기</button></div>
   <div class="chips"><label>열 <input id="mapCols" type="number" min="1" max="64" value="12"></label><label>행 <input id="mapRows" type="number" min="1" max="64" value="8"></label>
@@ -902,6 +902,21 @@ function drawMap(target,step,grid){
  for(let y=0;y<target.height;y+=step)cx.fillRect(0,y,target.width,1)}
 }
 function refreshMap(){drawMap(mapOut,24,true);mapButtons();markProject()}
+function rememberMap(change){
+ m.undo.push(change);if(m.undo.length>80)m.undo.shift();
+}
+function syncMapSize(){
+ $('#mapCols').value=m.cols;$('#mapRows').value=m.rows;$('#tileSize').value=m.size;
+}
+function replaceLayout(cols,rows,size,ids){
+ mapStroke=null;
+ if(cols!==m.cols||rows!==m.rows||size!==m.size||ids.some((id,k)=>id!==m.ids[k])){
+  // 배치 전체를 바꿀 때는 기존 배열을 그대로 보관합니다. 등록된 타일 목록은 유지합니다.
+  rememberMap({cols:m.cols,rows:m.rows,size:m.size,ids:m.ids});
+  Object.assign(m,{cols,rows,size,ids});
+ }
+ syncMapSize();refreshMap();
+}
 function registerTiles(indices){
  const s=out._sheet;if(!s)return;
  if(m.tiles.length+indices.length>256){$('#notice').textContent=$('#mapMsg').textContent='한 지도에는 최대 256개까지 등록할 수 있어요.';return}
@@ -919,7 +934,7 @@ $('#resizeMap').onclick=()=>{
  if(![cols,rows].every(v=>Number.isInteger(v)&&v>=1&&v<=64)){$('#mapMsg').textContent='행과 열은 1~64 사이 정수여야 합니다.';return}
  if(m.ids.some((id,k)=>id&&(k%m.cols>=cols||Math.floor(k/m.cols)>=rows))&&!confirm('새 지도 밖의 타일 배치는 잘립니다. 계속할까요?'))return;
  const ids=Array.from({length:cols*rows},(_,k)=>{const x=k%cols,y=Math.floor(k/cols);return x<m.cols&&y<m.rows?m.ids[y*m.cols+x]:0});
- Object.assign(m,{cols,rows,ids,size:+$('#tileSize').value,undo:[]});refreshMap();$('#mapMsg').textContent=cols+'열 × '+rows+'행 · 타일 '+m.size+' px';
+ replaceLayout(cols,rows,+$('#tileSize').value,ids);$('#mapMsg').textContent=cols+'열 × '+rows+'행 · 타일 '+m.size+' px';
 };
 function placeTile(e){
  const b=mapOut.getBoundingClientRect(),x=Math.floor((e.clientX-b.left)/b.width*m.cols),y=Math.floor((e.clientY-b.top)/b.height*m.rows);
@@ -931,7 +946,7 @@ function placeTile(e){
  for(let i=1;i<=steps;i++){
   const col=Math.round(x0+(x-x0)*i/steps),row=Math.round(y0+(y-y0)*i/steps),k=row*m.cols+col;
   if(m.ids[k]===m.active)continue;
-  if(!before.size){m.undo.push(before);if(m.undo.length>80)m.undo.shift()}
+  if(!before.size)rememberMap({before});
   if(!before.has(k))before.set(k,m.ids[k]);
   m.ids[k]=m.active;changed=true;
  }
@@ -941,7 +956,17 @@ mapOut.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;if(!m.tiles.length
  mapStroke={id:e.pointerId,before:new Map()};mapOut.setPointerCapture(e.pointerId);placeTile(e)};
 mapOut.onpointermove=e=>{if(mapStroke?.id===e.pointerId)placeTile(e)};
 mapOut.onlostpointercapture=()=>mapStroke=null;
-$('#mapUndo').onclick=()=>{const prev=m.undo.pop();if(prev)for(const [k,id] of prev)m.ids[k]=id;refreshMap()};
+$('#mapUndo').onclick=()=>{
+ const prev=m.undo.pop();if(!prev)return;
+ mapStroke=null;
+ if(prev.before){
+  for(const [k,id] of prev.before)m.ids[k]=id;
+ }else{
+  Object.assign(m,prev);syncMapSize();
+ }
+ refreshMap();
+ $('#mapMsg').textContent='배치를 되돌렸어요. '+m.cols+'열 × '+m.rows+'행 · 타일 '+m.size+' px';
+};
 $('#mapPNG').onclick=()=>{const c=document.createElement('canvas');drawMap(c,m.size,false);savePNG(c,'tilemap.png')};
 const atlasCols=()=>Math.min(16,m.tiles.length);
 $('#atlasPNG').onclick=()=>{const c=document.createElement('canvas'),cols=atlasCols();if(!cols)return;
@@ -974,7 +999,7 @@ $('#exampleMap').onclick=()=>{
  if(m.ids.some(Boolean)&&!confirm('현재 타일 배치를 초원 예시로 바꿀까요? 기존 타일 목록은 유지됩니다.'))return;
  const keys=addMeadow();if(!keys)return;
  const rows=['550000322000','500300022003','000011122111','111110022000','400000222004','003002220050','500322200550','550022004000'];
- Object.assign(m,{cols:12,rows:8,ids:[...rows.join('')].map(ch=>keys[+ch]),undo:[]});$('#mapCols').value=12;$('#mapRows').value=8;refreshMap();
+ replaceLayout(12,8,m.size,[...rows.join('')].map(ch=>keys[+ch]));
 };
 
 // A 16³ volume, encoded as 0 for empty, 1 + RGB for an occupied cube (including black).
@@ -1368,7 +1393,7 @@ function applyProject({p,imgs}){
  for(const id of ['run','download','gif','registerAll','extract','vFromFrame'])$('#'+id).disabled=true;
  $('#desk').hidden=$('#playbar').hidden=true;$('#sheetWrap').style.display='none';drop.querySelector('b').textContent='사진 선택 또는 끌어놓기';$('#info').textContent='사진을 넣거나 빈 도트 프레임을 만들어 보세요.'}
  Object.assign(m,{cols:a.cols,rows:a.rows,size:a.size,ids:a.ids,tiles:a.tiles.map(i=>imgs[i]),active:a.active,undo:[]});
- $('#mapCols').value=a.cols;$('#mapRows').value=a.rows;$('#tileSize').value=a.size;refreshMap();
+ mapStroke=null;syncMapSize();refreshMap();$('#mapMsg').textContent='';
  Object.assign(vox,{cells:b.cells,z:b.z,turn:b.turn,undo:[]});
  for(const k of Object.keys(cameraDefaults))camera[k]=b.camera?b.camera[k]:cameraDefaults[k]+(k==='yaw'?b.turn*Math.PI/2:0);
  $('#vInk').value=b.ink;drawVoxel();
