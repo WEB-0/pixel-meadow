@@ -159,7 +159,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
   <div class="chips"><button class="chip" id="exampleTiles">＋ 초원 타일 6종</button><button class="chip" id="exampleMap">초원 예시 지도 열기</button></div>
   <div class="chips"><label>열 <input id="mapCols" type="number" min="1" max="64" value="12"></label><label>행 <input id="mapRows" type="number" min="1" max="64" value="8"></label>
   <label>타일 크기 <select id="tileSize"><option>8</option><option selected>16</option><option>32</option><option>64</option></select> px</label><button class="chip" id="resizeMap">적용</button></div>
-  <canvas id="mapOut" aria-label="타일맵 배치 캔버스"></canvas>
+  <canvas tabindex="0" id="mapOut" aria-label="타일맵 배치 캔버스"></canvas>
   <div class="chips"><button class="btn" id="mapPNG">지도 PNG</button><button class="btn" id="atlasPNG">타일셋 PNG</button><button class="btn" id="mapJSON">배치 JSON</button></div>
   <p class="foot" id="mapMsg" role="status"></p>
 </details>
@@ -169,7 +169,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
  <div class="chips"><label>층 <input type="range" id="vz" min="0" max="15" value="0"> <output id="vzVal">1 / 16</output></label>
  <label>블록 색 <input type="color" id="vInk" value="#9ac5a9"></label><button class="chip" id="vErase" aria-pressed="false">지우개</button>
  <button class="chip" id="vUndo" disabled>복셀 변경 취소</button><button class="chip" id="vRedo" disabled>복셀 다시 실행</button><button class="chip" id="vFromFrame" disabled>프레임 → 현재 층</button></div>
- <div class="vpanels"><figure><figcaption>현재 층 · 연한 점은 아래층</figcaption><canvas id="vGrid" width="256" height="256" aria-label="복셀 층 편집"></canvas></figure>
+ <div class="vpanels"><figure><figcaption>현재 층 · 연한 점은 아래층</figcaption><canvas tabindex="0" id="vGrid" width="256" height="256" aria-label="복셀 층 편집"></canvas></figure>
  <figure><figcaption>3D 뷰 · 면 편집</figcaption>
  <div class="chips" id="faceTools" aria-label="3D 뷰 도구"><button class="chip active" data-face="orbit" aria-pressed="true">둘러보기</button><button class="chip" data-face="add" aria-pressed="false">＋ 면에 붙이기</button><button class="chip" data-face="remove" aria-pressed="false">− 블록 지우기</button></div>
  <div style="position:relative"><canvas id="vIso" width="544" height="544" tabindex="0" aria-describedby="orbitHelp" aria-label="복셀 3D 뷰"></canvas>
@@ -965,6 +965,7 @@ function placeTile(e){
  if(changed){drawMap(mapOut,24,true);syncMapHistory();markProject()}
 }
 mapOut.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;if(!m.tiles.length){$('#mapMsg').textContent='먼저 프레임을 타일로 등록해주세요.';return}
+ mapOut.focus({preventScroll:true});
  mapStroke={id:e.pointerId,before:new Map()};mapOut.setPointerCapture(e.pointerId);placeTile(e)};
 mapOut.onpointermove=e=>{if(mapStroke?.id===e.pointerId)placeTile(e)};
 mapOut.onlostpointercapture=()=>mapStroke=null;
@@ -1225,6 +1226,7 @@ function voxelChange(e){
 $('#vGrid').onpointerdown=e=>{
  if(!e.isPrimary||e.button!==0)return;
  e.currentTarget.setPointerCapture(e.pointerId);
+ e.currentTarget.focus({preventScroll:true});
  vStroke={id:e.pointerId,before:new Map()};
  voxelChange(e);
 };
@@ -1247,6 +1249,20 @@ function restoreVoxel(from,to){
 $('#vUndo').onclick=()=>restoreVoxel(vox.undo,vox.redo);
 $('#vRedo').onclick=()=>restoreVoxel(vox.redo,vox.undo);
 let cameraRAF=0;const orbitPointers=new Map();
+// 편집 중인 캔버스에서만 작업대의 기록을 사용한다.
+for(const canvas of [mapOut,$('#vGrid'),vView]){
+ const tile=canvas===mapOut;
+ canvas.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.altKey||!(e.ctrlKey||e.metaKey))return;
+  const z=e.code==='KeyZ'||e.key.toLowerCase()==='z';
+  const y=e.ctrlKey&&!e.metaKey&&!e.shiftKey&&(e.code==='KeyY'||e.key.toLowerCase()==='y');
+  if(!z&&!y)return;
+  e.preventDefault();
+  if(e.repeat||(tile?mapStroke:vStroke||faceBrush||orbitPointers.size))return;
+  const redo=y||e.shiftKey;
+  $(tile?(redo?'#mapRedo':'#mapUndo'):(redo?'#vRedo':'#vUndo')).click();
+ });
+}
 function cameraChanged(){
  faceBrush=null;
  const tau=Math.PI*2;camera.yaw=((camera.yaw%tau)+tau)%tau;
