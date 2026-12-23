@@ -377,3 +377,28 @@ test('복셀을 바로 위 빈 층에만 복사하고 한 번에 취소·복구�
   assert.ok(await copy.isDisabled());
   assert.equal((await voxel()).cells.length, 4096);
 });
+
+test('복셀 좌우 반전은 현재 층의 색과 빈칸만 맞바꾸며 한 번에 취소된다', async t => {
+  const page = await openEditor(t);
+  await page.click('#voxelDesk summary');
+  const flip = page.locator('#vMirror');
+  assert.equal(await flip.count(), 1);
+  assert.ok(await flip.isDisabled());
+  const grid = page.locator('#vGrid');
+  const cells = async () => (await downloadJSON(page, () => page.keyboard.press('Control+s'))).data.voxel.cells;
+  await grid.click({ position: { x: 18, y: 22 } });
+  await page.click('#vCopyUp');
+  await page.fill('#vInk', '#1122ee');
+  await grid.click({ position: { x: 45, y: 52 } });
+  const before = await cells();
+  const expected = before.map((color, i) => i >= 256 && i < 512 ? before[i ^ 15] : color);
+  assert.notDeepEqual(before, expected);
+  await flip.click();
+  assert.deepEqual(await cells(), expected);
+  await page.click('#vUndo');
+  assert.deepEqual(await cells(), before);
+  await page.click('#vRedo');
+  assert.deepEqual(await cells(), expected);
+  await flip.click();
+  assert.deepEqual(await cells(), before);
+});

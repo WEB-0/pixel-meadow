@@ -168,7 +168,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
  <p class="foot">16 × 16 × 16 공간입니다. 층을 고르고 왼쪽에 그리면 오른쪽에 입체로 쌓여요. 바로 위층이 비어 있으면 현재 층을 복사할 수 있어요.</p>
  <div class="chips"><label>층 <input type="range" id="vz" min="0" max="15" value="0"> <output id="vzVal">1 / 16</output></label>
  <label>블록 색 <input type="color" id="vInk" value="#9ac5a9"></label><button class="chip" id="vErase" aria-pressed="false">지우개</button>
- <button class="chip" id="vUndo" disabled>복셀 변경 취소</button><button class="chip" id="vRedo" disabled>복셀 다시 실행</button><button class="chip" id="vCopyUp" disabled>위층에 복사</button><button class="chip" id="vFromFrame" disabled>프레임 → 현재 층</button></div>
+ <button class="chip" id="vUndo" disabled>복셀 변경 취소</button><button class="chip" id="vRedo" disabled>복셀 다시 실행</button><button class="chip" id="vMirror" title="왼쪽 격자를 기준으로 현재 층만 좌우로 뒤집습니다" disabled>현재 층 좌우 반전</button><button class="chip" id="vCopyUp" disabled>위층에 복사</button><button class="chip" id="vFromFrame" disabled>프레임 → 현재 층</button></div>
  <div class="vpanels"><figure><figcaption>현재 층 · 연한 점은 아래층</figcaption><canvas tabindex="0" id="vGrid" width="256" height="256" aria-label="복셀 층 편집"></canvas></figure>
  <figure><figcaption>3D 뷰 · 면 편집</figcaption>
  <div class="chips" id="faceTools" aria-label="3D 뷰 도구"><button class="chip active" data-face="orbit" aria-pressed="true">둘러보기</button><button class="chip" data-face="add" aria-pressed="false">＋ 면에 붙이기</button><button class="chip" data-face="remove" aria-pressed="false">− 블록 지우기</button></div>
@@ -1036,6 +1036,16 @@ const camera={...cameraDefaults},vView=$('#vIso');
 let faceMode='orbit',visibleFaces=[],floorFace=null,hoverPos=null,faceBrush=null;
 const clampV=(v,min,max)=>Math.min(max,Math.max(min,v));
 function paintCamera(){renderVoxelIso(vView,vox.cells,camera);$('#vZoom').value=Math.round(camera.zoom*100)+'%'}
+// 격자에서 좌우가 다른 칸만 모은다. 대칭인 층은 기록을 만들지 않는다.
+function* mirrorPairs(){
+ const start=vox.z*256;
+ for(let row=start;row<start+256;row+=16){
+  for(let x=0;x<8;x++){
+   const a=row+x,b=row+15-x;
+   if(vox.cells[a]!==vox.cells[b])yield [a,b];
+  }
+ }
+}
 function copyUpBlocker(){
  if(vox.z===15)return '맨 위층입니다.';
  const start=vox.z*256;
@@ -1050,6 +1060,7 @@ function drawVoxel(){
  if(!n&&vox.z&&vox.cells[(vox.z-1)*256+i]){g.fillStyle=vHex(vox.cells[(vox.z-1)*256+i]);g.globalAlpha=.45;g.fillRect(x+5,y+5,6,6);g.globalAlpha=1}}
  paintCamera();
  $('#vz').value=vox.z;$('#vzVal').textContent=(vox.z+1)+' / 16';
+ $('#vMirror').disabled=mirrorPairs().next().done;
  const reason=copyUpBlocker();
  $('#vCopyUp').disabled=!!reason;
  $('#vCopyUp').title=reason||'현재 층의 블록을 바로 위 빈 층에 복사합니다.';
@@ -1261,6 +1272,17 @@ function restoreVoxel(from,to){
  for(const [k,n] of change){inverse.set(k,vox.cells[k]);vox.cells[k]=n}
  to.push(inverse);drawVoxel();markProject();
 }
+$('#vMirror').onclick=()=>{
+ if(voxelBusy())return;
+ const before=new Map();
+ for(const [a,b] of mirrorPairs()){
+  before.set(a,vox.cells[a]);before.set(b,vox.cells[b]);
+  [vox.cells[a],vox.cells[b]]=[vox.cells[b],vox.cells[a]];
+ }
+ if(!before.size)return;
+ recordVoxel(before);drawVoxel();markProject();
+ $('#faceMsg').textContent=(vox.z+1)+'층을 격자 기준으로 좌우 반전했습니다.';
+};
 $('#vCopyUp').onclick=()=>{
  if(copyUpBlocker()||voxelBusy())return;
  const start=vox.z*256,before=new Map();
