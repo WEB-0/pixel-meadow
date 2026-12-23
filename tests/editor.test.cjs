@@ -606,3 +606,21 @@ test('지도 반전은 행 경계를 지키며 각각 취소된다',async t=>{
   await page.click('#mapUndo');
   assert.deepEqual(await read(),a);
 });
+
+test('떠 있는 복셀을 아래로 내려도 색 순서와 취소 기록을 유지한다',async t=>{
+  const page=await openEditor(t);
+  await page.click('#voxelDesk summary');
+  const cells=async()=> (await downloadJSON(page,()=>page.keyboard.press('Control+s'))).data.voxel.cells;
+  for(const color of ['#ff0000','#00ff00']){
+    await page.focus('#vz');
+    await page.keyboard.press('ArrowRight');
+    await page.fill('#vInk',color);
+    await page.click('#vGrid');
+  }
+  const initial=await cells();
+  assert.equal(new Set(initial.filter(Boolean)).size,2);
+  await page.click('#vGravity');
+  assert.deepEqual(await cells(),initial.slice(256).concat(Array(256).fill(0)));
+  await page.click('#vUndo');
+  assert.deepEqual(await cells(),initial);
+});
