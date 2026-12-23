@@ -548,3 +548,31 @@ test('타일 찍기는 배치를 건드리지 않고 빈 칸에서 지우개를 
   const {data} = await downloadJSON(page, () => page.click('#mapJSON'));
   assert.ok(!data.tileIds.some(Boolean));
 });
+
+test('선택 영역 PNG는 배율을 반영하고 복사 버퍼를 변경하지 않는다', async t => {
+  const page = await openEditor(t);
+  await page.click('#sample');
+  if (!await page.locator('#framePick').isVisible()) await page.click('#desk summary');
+  await page.selectOption('#framePick', '2');
+  await page.selectOption('#exportScale', '2');
+  await page.click('[data-tool="move"]');
+  const button = page.locator('#selectionPNG');
+  assert.ok(await button.isDisabled());
+  const canvas = page.locator('#out');
+  await canvas.scrollIntoViewIfNeeded();
+  const {x,y,width,height} = await canvas.boundingBox();
+  await page.mouse.move(x+width*.3,y+height*.3);
+  await page.mouse.down();
+  await page.mouse.move(x+width*.6,y+height*.6,{steps:5});
+  await page.mouse.up();
+  const pending = page.waitForEvent('download');
+  await button.click();
+  const file = await pending;
+  const png = await readFile(await file.path());
+  assert.ok(await page.isDisabled('#pastePixels'));
+  await page.click('#copyPixels');
+  const [w,h] = (await page.textContent('#clipStatus')).match(/\d+/g).map(Number);
+  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)], [2*w,2*h]);
+  await page.keyboard.press('Escape');
+  assert.ok(await button.isDisabled());
+});
