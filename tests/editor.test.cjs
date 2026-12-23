@@ -512,3 +512,18 @@ test('현재 층 비우기는 아래층을 보존하고 취소와 복구를 지�
   await page.click('#vRedo');
   assert.deepEqual(await cells(), base);
 });
+
+test('배치 CSV는 JSON과 같은 타일 번호를 행별로 내보낸다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  await page.click('#exampleMap');
+  const { data } = await downloadJSON(page, () => page.click('#mapJSON'));
+  const pending = page.waitForEvent('download');
+  await page.click('#mapCSV');
+  const file = await pending;
+  assert.equal(file.suggestedFilename(), 'tilemap.csv');
+  const rows = (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/).map(row => row.split(',').map(Number));
+  assert.equal(rows.length, data.rows);
+  assert.ok(rows.every(row => row.length === data.columns));
+  assert.deepEqual(rows.flat(), data.tileIds);
+});

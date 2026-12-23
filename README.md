@@ -71,3 +71,5 @@
 npm install --no-save --package-lock=false --ignore-scripts playwright-core
 node --test tests/editor.test.cjs
 ```
+
+타일맵의 **배치 CSV**는 첫 줄부터 지도의 한 행씩 저장합니다. 빈 칸은 0이고 타일 번호는 배치 JSON과 같이 1부터 시작합니다.

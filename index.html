@@ -161,7 +161,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
   <div class="chips"><label>열 <input id="mapCols" type="number" min="1" max="64" value="12"></label><label>행 <input id="mapRows" type="number" min="1" max="64" value="8"></label>
   <label>타일 크기 <select id="tileSize"><option>8</option><option selected>16</option><option>32</option><option>64</option></select> px</label><button class="chip" id="resizeMap">적용</button></div>
   <canvas tabindex="0" id="mapOut" aria-label="타일맵 배치 캔버스"></canvas>
-  <div class="chips"><button class="btn" id="mapPNG">지도 PNG</button><button class="btn" id="atlasPNG">타일셋 PNG</button><button class="btn" id="mapJSON">배치 JSON</button></div>
+  <div class="chips"><button class="btn" id="mapPNG">지도 PNG</button><button class="btn" id="atlasPNG">타일셋 PNG</button><button class="btn" id="mapJSON">배치 JSON</button><button class="btn" id="mapCSV">배치 CSV</button></div>
   <p class="foot" id="mapMsg" role="status"></p>
 </details>
 <details id="voxelDesk" class="block mapdesk"><summary>◇ 복셀 작업대</summary>
@@ -1028,6 +1028,11 @@ const atlasCols=()=>Math.min(16,m.tiles.length);
 $('#atlasPNG').onclick=()=>{const c=document.createElement('canvas'),cols=atlasCols();if(!cols)return;
  c.width=cols*m.size;c.height=Math.ceil(m.tiles.length/cols)*m.size;const cx=c.getContext('2d');cx.imageSmoothingEnabled=false;
  m.tiles.forEach((tile,i)=>stamp(cx,tile,i%cols*m.size,Math.floor(i/cols)*m.size,m.size));savePNG(c,'tileset.png')};
+$('#mapCSV').onclick=()=>{
+ const rows=[];
+ for(let i=0;i<m.ids.length;i+=m.cols)rows.push(m.ids.slice(i,i+m.cols).join(','));
+ saveBlob(new Blob([rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'tilemap.csv');
+};
 $('#mapJSON').onclick=()=>saveBlob(new Blob([JSON.stringify({version:1,columns:m.cols,rows:m.rows,tileSize:m.size,tileset:'tileset.png',atlasColumns:atlasCols(),firstTileId:1,emptyTileId:0,tileIds:m.ids})],{type:'application/json'}),'tilemap.json');
 refreshMap();
 // Original Meadow starter set. Tiles are normal editable-map assets, not external images.
