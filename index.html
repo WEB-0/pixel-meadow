@@ -942,15 +942,21 @@ $('#resizeMap').onclick=()=>{
  const ids=Array.from({length:cols*rows},(_,k)=>{const x=k%cols,y=Math.floor(k/cols);return x<m.cols&&y<m.rows?m.ids[y*m.cols+x]:0});
  replaceLayout(cols,rows,+$('#tileSize').value,ids);$('#mapMsg').textContent=cols+'열 × '+rows+'행 · 타일 '+m.size+' px';
 };
-function placeTile(e){
- const b=mapOut.getBoundingClientRect(),x=Math.floor((e.clientX-b.left)/b.width*m.cols),y=Math.floor((e.clientY-b.top)/b.height*m.rows);
- if(x<0||y<0||x>=m.cols||y>=m.rows){mapStroke.last=null;return}
- // 이벤트 사이를 칸 단위로 잇되 지도 밖으로 나갔다 돌아오면 새 구간을 시작합니다.
- const [x0,y0]=mapStroke.last??[x,y],steps=Math.max(1,Math.abs(x-x0),Math.abs(y-y0));
- mapStroke.last=[x,y];
- const {before}=mapStroke;let changed=false;
+// 이벤트 사이의 칸을 잇습니다. 격자 밖으로 나가면 다음 진입점에서 새 구간을 시작합니다.
+function* strokeCells(stroke,e,cols,rows){
+ const b=e.currentTarget.getBoundingClientRect();
+ const x=Math.floor((e.clientX-b.left)/b.width*cols),y=Math.floor((e.clientY-b.top)/b.height*rows);
+ if(x<0||y<0||x>=cols||y>=rows){stroke.last=null;return}
+ const [x0,y0]=stroke.last??[x,y],steps=Math.max(1,Math.abs(x-x0),Math.abs(y-y0));
+ stroke.last=[x,y];
  for(let i=1;i<=steps;i++){
-  const col=Math.round(x0+(x-x0)*i/steps),row=Math.round(y0+(y-y0)*i/steps),k=row*m.cols+col;
+  const col=Math.round(x0+(x-x0)*i/steps),row=Math.round(y0+(y-y0)*i/steps);
+  yield row*cols+col;
+ }
+}
+function placeTile(e){
+ const {before}=mapStroke;let changed=false;
+ for(const k of strokeCells(mapStroke,e,m.cols,m.rows)){
   if(m.ids[k]===m.active)continue;
   if(!before.size)rememberMap({before});
   if(!before.has(k))before.set(k,m.ids[k]);
@@ -1203,17 +1209,30 @@ for(const [type,name,z,ink] of [['sakura','벚꽃나무',11,'#ffdbdb'],['cabin',
   drawVoxel();markProject();
  };
 }
-function voxelChange(e){const r=$('#vGrid').getBoundingClientRect(),x=Math.floor(16*(e.clientX-r.left)/r.width),y=Math.floor(16*(e.clientY-r.top)/r.height);
- if(x<0||x>15||y<0||y>15)return;const k=vox.z*256+y*16+x,val=$('#vErase').getAttribute('aria-pressed')==='true'?0:1+parseInt($('#vInk').value.slice(1),16);
- if(vox.cells[k]===val)return;if(!vStroke.size){vox.undo.push(vStroke);if(vox.undo.length>80)vox.undo.shift()}
- if(!vStroke.has(k))vStroke.set(k,vox.cells[k]);vox.cells[k]=val;drawVoxel();markProject();
+function voxelChange(e){
+ const {before}=vStroke;
+ const val=$('#vErase').getAttribute('aria-pressed')==='true'?0:1+parseInt($('#vInk').value.slice(1),16);
+ let changed=false;
+ for(const cell of strokeCells(vStroke,e,16,16)){
+  const k=vox.z*256+cell;
+  if(vox.cells[k]===val)continue;
+  if(!before.size){vox.undo.push(before);if(vox.undo.length>80)vox.undo.shift()}
+  if(!before.has(k))before.set(k,vox.cells[k]);
+  vox.cells[k]=val;changed=true;
+ }
+ if(changed){drawVoxel();markProject()}
 }
-$('#vGrid').onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;e.target.setPointerCapture(e.pointerId);vStroke=new Map();voxelChange(e)};
-$('#vGrid').onpointermove=e=>{if(vStroke&&e.isPrimary)voxelChange(e)};
-$('#vGrid').onlostpointercapture=()=>vStroke=null;
-$('#vz').oninput=e=>{vox.z=+e.target.value;drawVoxel();markProject()};
+$('#vGrid').onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0)return;
+ e.currentTarget.setPointerCapture(e.pointerId);
+ vStroke={id:e.pointerId,before:new Map()};
+ voxelChange(e);
+};
+$('#vGrid').onpointermove=e=>{if(vStroke?.id===e.pointerId)voxelChange(e)};
+$('#vGrid').onlostpointercapture=e=>{if(vStroke?.id===e.pointerId)vStroke=null};
+$('#vz').oninput=e=>{vStroke=null;vox.z=+e.target.value;drawVoxel();markProject()};
 $('#vErase').onclick=e=>{const on=e.target.classList.toggle('active');e.target.setAttribute('aria-pressed',String(on))};
-$('#vUndo').onclick=()=>{const u=vox.undo.pop();if(u)for(const [k,n] of u)vox.cells[k]=n;drawVoxel();markProject()};
+$('#vUndo').onclick=()=>{vStroke=null;const u=vox.undo.pop();if(u)for(const [k,n] of u)vox.cells[k]=n;drawVoxel();markProject()};
 let cameraRAF=0;const orbitPointers=new Map();
 function cameraChanged(){
  faceBrush=null;
