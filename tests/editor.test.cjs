@@ -493,3 +493,22 @@ test('타일 채우기는 모서리와 행 경계를 넘지 않고 한 번에 �
   await cell(2, 0);
   assert.deepEqual(await ids(), [0,0,0,1,0,0,0,1,0]);
 });
+
+test('현재 층 비우기는 아래층을 보존하고 취소와 복구를 지원한다', async t => {
+  const page = await openEditor(t);
+  await page.click('#voxelDesk summary');
+  const clear = page.locator('#vClearLayer');
+  const cells = async () => (await downloadJSON(page, () => page.keyboard.press('Control+s'))).data.voxel.cells;
+  assert.ok(await clear.isDisabled());
+  await page.click('#vGrid');
+  const base = await cells();
+  await page.click('#vCopyUp');
+  const both = await cells();
+  await clear.click();
+  assert.ok(await clear.isDisabled());
+  assert.deepEqual(await cells(), base);
+  await page.click('#vUndo');
+  assert.deepEqual(await cells(), both);
+  await page.click('#vRedo');
+  assert.deepEqual(await cells(), base);
+});
