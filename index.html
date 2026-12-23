@@ -168,14 +168,14 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
  <p class="foot">16 × 16 × 16 공간입니다. 층을 고르고 왼쪽에 그리면 오른쪽에 입체로 쌓여요. 바로 위층이 비어 있으면 현재 층을 복사할 수 있어요.</p>
  <div class="chips"><label>층 <input type="range" id="vz" min="0" max="15" value="0"> <output id="vzVal">1 / 16</output></label>
  <label>블록 색 <input type="color" id="vInk" value="#9ac5a9"></label><button class="chip" id="vErase" aria-pressed="false">지우개</button>
- <button class="chip" id="vUndo" disabled>복셀 변경 취소</button><button class="chip" id="vRedo" disabled>복셀 다시 실행</button><button class="chip" id="vMirror" title="왼쪽 격자를 기준으로 현재 층만 좌우로 뒤집습니다" disabled>현재 층 좌우 반전</button><button class="chip" id="vCopyUp" disabled>위층에 복사</button><button class="chip" id="vFromFrame" disabled>프레임 → 현재 층</button></div>
+ <button class="chip" id="vUndo" disabled>복셀 변경 취소</button><button class="chip" id="vRedo" disabled>복셀 다시 실행</button><button class="chip" id="vRotateLayer" disabled>현재 층 90° ↻</button><button class="chip" id="vMirror" title="왼쪽 격자를 기준으로 현재 층만 좌우로 뒤집습니다" disabled>현재 층 좌우 반전</button><button class="chip" id="vCopyUp" disabled>위층에 복사</button><button class="chip" id="vFromFrame" disabled>프레임 → 현재 층</button></div>
  <div class="vpanels"><figure><figcaption>현재 층 · 연한 점은 아래층</figcaption><canvas tabindex="0" id="vGrid" width="256" height="256" aria-label="복셀 층 편집"></canvas></figure>
  <figure><figcaption>3D 뷰 · 면 편집</figcaption>
  <div class="chips" id="faceTools" aria-label="3D 뷰 도구"><button class="chip active" data-face="orbit" aria-pressed="true">둘러보기</button><button class="chip" data-face="add" aria-pressed="false">＋ 면에 붙이기</button><button class="chip" data-face="remove" aria-pressed="false">− 블록 지우기</button></div>
  <div style="position:relative"><canvas id="vIso" width="544" height="544" tabindex="0" aria-describedby="orbitHelp" aria-label="복셀 3D 뷰"></canvas>
  <svg aria-hidden="true" viewBox="0 0 544 544" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;shape-rendering:auto"><path id="vFloor" fill="none" stroke="#877696" stroke-width="1.5"/><polygon id="vHover" stroke-width="3"/></svg></div>
  <p class="foot" role="status" id="faceMsg"></p>
- <div class="chips"><button class="chip" id="vTurn">90° 회전</button><button class="chip" id="vMinus" aria-label="3D 뷰 축소">−</button><output id="vZoom">100%</output><button class="chip" id="vPlus" aria-label="3D 뷰 확대">＋</button><button class="chip" id="vHome">시점 초기화</button></div></figure></div>
+ <div class="chips"><button class="chip" id="vTurn">시점 90° 회전</button><button class="chip" id="vMinus" aria-label="3D 뷰 축소">−</button><output id="vZoom">100%</output><button class="chip" id="vPlus" aria-label="3D 뷰 확대">＋</button><button class="chip" id="vHome">시점 초기화</button></div></figure></div>
  <p id="orbitHelp" class="foot">붙이기: 면에서 끌어 한 층 그리기 · 지우기: 누른 채 쓸어 보이는 표면 한 겹 지우기 · Alt/Option+드래그: 회전 · 휠/핀치: 확대·축소 · Shift+드래그/두 손가락 이동: 화면 이동</p>
  <div class="chips"><button class="chip" id="vPNG">현재 시점 PNG 저장</button></div>
  <div class="chips"><button class="btn" id="vGLB">Godot · GLB 저장</button><button class="btn" id="vDAE">Unity · DAE 저장</button></div>
@@ -1060,6 +1060,7 @@ function drawVoxel(){
  if(!n&&vox.z&&vox.cells[(vox.z-1)*256+i]){g.fillStyle=vHex(vox.cells[(vox.z-1)*256+i]);g.globalAlpha=.45;g.fillRect(x+5,y+5,6,6);g.globalAlpha=1}}
  paintCamera();
  $('#vz').value=vox.z;$('#vzVal').textContent=(vox.z+1)+' / 16';
+ $('#vRotateLayer').disabled=!vox.cells.slice(vox.z*256,vox.z*256+256).some(Boolean);
  $('#vMirror').disabled=mirrorPairs().next().done;
  const reason=copyUpBlocker();
  $('#vCopyUp').disabled=!!reason;
@@ -1272,6 +1273,19 @@ function restoreVoxel(from,to){
  for(const [k,n] of change){inverse.set(k,vox.cells[k]);vox.cells[k]=n}
  to.push(inverse);drawVoxel();markProject();
 }
+$('#vRotateLayer').onclick=()=>{
+ if(voxelBusy())return;
+ const start=vox.z*256,layer=vox.cells.slice(start,start+256),before=new Map();
+ for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+  const dest=y*16+x,value=layer[(15-x)*16+y];
+  if(layer[dest]===value)continue;
+  before.set(start+dest,layer[dest]);
+  vox.cells[start+dest]=value;
+ }
+ if(!before.size)return;
+ recordVoxel(before);drawVoxel();markProject();
+ $('#faceMsg').textContent=(vox.z+1)+'층을 시계 방향으로 90° 돌렸습니다.';
+};
 $('#vMirror').onclick=()=>{
  if(voxelBusy())return;
  const before=new Map();
