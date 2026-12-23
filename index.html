@@ -155,7 +155,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
 </div>
 <details id="mapDesk" class="block mapdesk"><summary>▦ 타일맵 작업대</summary>
   <p class="foot">프레임을 타일로 등록하고, 타일을 골라 지도에 그리세요. 등록한 타일은 원본 편집과 별도로 보관됩니다.</p>
-  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" title="한 획, 지도 크기 변경, 예시 지도 배치를 되돌립니다" disabled>배치 취소</button><button class="chip" id="mapRedo" title="취소한 지도 변경을 다시 적용합니다" disabled>다시 실행</button><button class="chip" id="mapClear" title="등록한 타일과 지도 크기는 유지합니다" disabled>배치 비우기</button></div>
+  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapFill" aria-pressed="false" title="상하좌우로 이어진 같은 타일을 채웁니다">영역 채우기</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" title="한 획, 지도 크기 변경, 예시 지도 배치를 되돌립니다" disabled>배치 취소</button><button class="chip" id="mapRedo" title="취소한 지도 변경을 다시 적용합니다" disabled>다시 실행</button><button class="chip" id="mapClear" title="등록한 타일과 지도 크기는 유지합니다" disabled>배치 비우기</button></div>
   <div id="bank" class="bank" aria-label="등록된 타일"></div>
   <div class="chips"><button class="chip" id="exampleTiles">＋ 초원 타일 6종</button><button class="chip" id="exampleMap">초원 예시 지도 열기</button></div>
   <div class="chips"><label>열 <input id="mapCols" type="number" min="1" max="64" value="12"></label><label>행 <input id="mapRows" type="number" min="1" max="64" value="8"></label>
@@ -961,6 +961,27 @@ function* strokeCells(stroke,e,cols,rows){
   yield row*cols+col;
  }
 }
+$('#mapFill').onclick=e=>{
+ const on=e.currentTarget.classList.toggle('active');
+ e.currentTarget.setAttribute('aria-pressed',String(on));
+ $('#mapMsg').textContent=on?'같은 타일이 상하좌우로 이어진 영역을 채웁니다. 다시 누르면 끕니다.':'한 칸씩 그립니다.';
+};
+function fillTiles(start){
+ const target=m.ids[start];
+ if(target===m.active)return;
+ const pending=[start],before=new Map();
+ while(pending.length){
+  const k=pending.pop();
+  if(m.ids[k]!==target)continue;
+  before.set(k,target);m.ids[k]=m.active;
+  if(k%m.cols>0)pending.push(k-1);
+  if(k%m.cols<m.cols-1)pending.push(k+1);
+  if(k>=m.cols)pending.push(k-m.cols);
+  if(k+m.cols<m.ids.length)pending.push(k+m.cols);
+ }
+ rememberMap({before});refreshMap();
+ $('#mapMsg').textContent=before.size+(m.active?'칸을 채웠습니다.':'칸을 지웠습니다.');
+}
 function placeTile(e){
  const {before}=mapStroke;let changed=false;
  for(const k of strokeCells(mapStroke,e,m.cols,m.rows)){
@@ -973,6 +994,10 @@ function placeTile(e){
 }
 mapOut.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;if(!m.tiles.length){$('#mapMsg').textContent='먼저 프레임을 타일로 등록해주세요.';return}
  mapOut.focus({preventScroll:true});
+ if($('#mapFill').getAttribute('aria-pressed')==='true'){
+  for(const k of strokeCells({},e,m.cols,m.rows))fillTiles(k);
+  return;
+ }
  mapStroke={id:e.pointerId,before:new Map()};mapOut.setPointerCapture(e.pointerId);placeTile(e)};
 mapOut.onpointermove=e=>{if(mapStroke?.id===e.pointerId)placeTile(e)};
 mapOut.onlostpointercapture=()=>mapStroke=null;

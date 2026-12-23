@@ -461,3 +461,35 @@ test('선택한 프레임 PNG는 배율을 적용하고 전체 시트에서는 �
     return actual === c.toDataURL();
   }, png));
 });
+
+test('타일 채우기는 모서리와 행 경계를 넘지 않고 한 번에 취소·복구된다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  await page.click('#exampleTiles');
+  const fill = page.locator('#mapFill');
+  assert.equal(await fill.count(), 1);
+  await page.fill('#mapCols', '3');
+  await page.fill('#mapRows', '3');
+  await page.click('#resizeMap');
+  const grid = page.locator('#mapOut');
+  const cell = async (x, y) => {
+    const box = await grid.boundingBox();
+    await grid.click({position: {x: (x + 0.5)*box.width/3, y: (y + 0.5)*box.height/3}});
+  };
+  const ids = async () => (await downloadJSON(page, () => page.keyboard.press('Control+s'))).data.map.ids;
+  await page.click('#bank button:first-child');
+  await cell(1, 2);
+  await cell(0, 1);
+  await page.click('#bank button:nth-child(2)');
+  await fill.click();
+  await cell(2, 2);
+  const painted = [2,2,2,1,2,2,0,1,2];
+  assert.deepEqual(await ids(), painted);
+  await page.click('#mapUndo');
+  assert.deepEqual(await ids(), [0,0,0,1,0,0,0,1,0]);
+  await page.click('#mapRedo');
+  assert.deepEqual(await ids(), painted);
+  await page.click('#mapErase');
+  await cell(2, 0);
+  assert.deepEqual(await ids(), [0,0,0,1,0,0,0,1,0]);
+});
