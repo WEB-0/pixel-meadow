@@ -154,7 +154,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
 </div>
 <details id="mapDesk" class="block mapdesk"><summary>▦ 타일맵 작업대</summary>
   <p class="foot">프레임을 타일로 등록하고, 타일을 골라 지도에 그리세요. 등록한 타일은 원본 편집과 별도로 보관됩니다.</p>
-  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" title="한 획, 지도 크기 변경, 예시 지도 배치를 되돌립니다" disabled>배치 취소</button><button class="chip" id="mapRedo" title="취소한 지도 변경을 다시 적용합니다" disabled>다시 실행</button></div>
+  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" title="한 획, 지도 크기 변경, 예시 지도 배치를 되돌립니다" disabled>배치 취소</button><button class="chip" id="mapRedo" title="취소한 지도 변경을 다시 적용합니다" disabled>다시 실행</button><button class="chip" id="mapClear" title="등록한 타일과 지도 크기는 유지합니다" disabled>배치 비우기</button></div>
   <div id="bank" class="bank" aria-label="등록된 타일"></div>
   <div class="chips"><button class="chip" id="exampleTiles">＋ 초원 타일 6종</button><button class="chip" id="exampleMap">초원 예시 지도 열기</button></div>
   <div class="chips"><label>열 <input id="mapCols" type="number" min="1" max="64" value="12"></label><label>행 <input id="mapRows" type="number" min="1" max="64" value="8"></label>
@@ -903,6 +903,7 @@ function drawMap(target,step,grid){
 }
 function refreshMap(){drawMap(mapOut,24,true);mapButtons();markProject()}
 function syncMapHistory(){
+ $('#mapClear').disabled=!m.ids.some(Boolean);
  $('#mapUndo').disabled=!m.undo.length;
  $('#mapRedo').disabled=!m.redo.length;
 }
@@ -985,6 +986,10 @@ function restoreMap(from,to,message){
  refreshMap();
  $('#mapMsg').textContent=message+' '+m.cols+'열 × '+m.rows+'행 · 타일 '+m.size+' px';
 }
+$('#mapClear').onclick=()=>{
+ replaceLayout(m.cols,m.rows,m.size,Array(m.ids.length).fill(0));
+ $('#mapMsg').textContent='배치를 비웠어요. 배치 취소로 되돌릴 수 있습니다.';
+};
 $('#mapUndo').onclick=()=>restoreMap(m.undo,m.redo,'배치를 되돌렸어요.');
 $('#mapRedo').onclick=()=>restoreMap(m.redo,m.undo,'배치를 다시 적용했어요.');
 $('#mapPNG').onclick=()=>{const c=document.createElement('canvas');drawMap(c,m.size,false);savePNG(c,'tilemap.png')};

@@ -325,3 +325,23 @@ test('스프라이트에서 그리는 도중에는 획을 유지하고 완성한
   await page.keyboard.press('Meta+Shift+z');
   assert.deepEqual(await frame(), drawn);
 });
+
+test('배치 비우기는 타일과 지도 크기를 유지하고 한 번에 취소·복구된다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  const clear = page.locator('#mapClear');
+  assert.equal(await clear.count(), 1);
+  assert.ok(await clear.isDisabled());
+  await page.click('#exampleMap');
+  const map = async () => (await downloadJSON(page, () => page.keyboard.press('Control+s'))).data.map;
+  const original = await map();
+  assert.ok(original.ids.some(Boolean));
+  await clear.click();
+  const empty = { ...original, ids: original.ids.map(() => 0) };
+  assert.deepEqual(await map(), empty);
+  assert.ok(await clear.isDisabled());
+  await page.click('#mapUndo');
+  assert.deepEqual(await map(), original);
+  await page.click('#mapRedo');
+  assert.deepEqual(await map(), empty);
+});
