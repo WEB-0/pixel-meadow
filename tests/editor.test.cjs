@@ -304,3 +304,24 @@ test('실행 취소와 다시 실행은 포커스가 있는 캔버스의 기록�
   await page.keyboard.press('Meta+Shift+z');
   assert.ok(await vox.isDisabled());
 });
+
+test('스프라이트에서 그리는 도중에는 획을 유지하고 완성한 획만 취소·복구한다', async t => {
+  const page = await openEditor(t);
+  await page.click('#blank');
+  const canvas = page.locator('#out');
+  await canvas.hover();
+  await page.mouse.down();
+  await page.keyboard.press('Control+z');
+  await page.mouse.up();
+  const frame = async () => (await downloadJSON(page, () => page.keyboard.press('Control+s'))).data.frames.at(-1);
+  const drawn = await frame();
+  assert.equal(drawn.done.length, 1);
+  await page.keyboard.press('Control+z');
+  assert.deepEqual((await frame()).undone, drawn.done);
+  await page.keyboard.press('Control+Shift+z');
+  assert.deepEqual(await frame(), drawn);
+  await page.keyboard.press('Meta+z');
+  assert.equal((await frame()).done.length, 0);
+  await page.keyboard.press('Meta+Shift+z');
+  assert.deepEqual(await frame(), drawn);
+});

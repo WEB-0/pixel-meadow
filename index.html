@@ -1250,17 +1250,21 @@ $('#vUndo').onclick=()=>restoreVoxel(vox.undo,vox.redo);
 $('#vRedo').onclick=()=>restoreVoxel(vox.redo,vox.undo);
 let cameraRAF=0;const orbitPointers=new Map();
 // 편집 중인 캔버스에서만 작업대의 기록을 사용한다.
-for(const canvas of [mapOut,$('#vGrid'),vView]){
- const tile=canvas===mapOut;
+const voxelBusy=()=>vStroke||faceBrush||orbitPointers.size;
+for(const [canvas,undo,redo,busy] of [
+ [out,'#undo','#redo',()=>stroke||gesture],
+ [mapOut,'#mapUndo','#mapRedo',()=>mapStroke],
+ [$('#vGrid'),'#vUndo','#vRedo',voxelBusy],
+ [vView,'#vUndo','#vRedo',voxelBusy]
+]){
  canvas.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.isComposing||e.keyCode===229||e.altKey||!(e.ctrlKey||e.metaKey))return;
   const z=e.code==='KeyZ'||e.key.toLowerCase()==='z';
   const y=e.ctrlKey&&!e.metaKey&&!e.shiftKey&&(e.code==='KeyY'||e.key.toLowerCase()==='y');
   if(!z&&!y)return;
   e.preventDefault();
-  if(e.repeat||(tile?mapStroke:vStroke||faceBrush||orbitPointers.size))return;
-  const redo=y||e.shiftKey;
-  $(tile?(redo?'#mapRedo':'#mapUndo'):(redo?'#vRedo':'#vUndo')).click();
+  if(e.repeat||busy())return;
+  $(y||e.shiftKey?redo:undo).click();
  });
 }
 function cameraChanged(){
