@@ -345,3 +345,35 @@ test('배치 비우기는 타일과 지도 크기를 유지하고 한 번에 취
   await page.click('#mapRedo');
   assert.deepEqual(await map(), empty);
 });
+
+test('복셀을 바로 위 빈 층에만 복사하고 한 번에 취소·복구한다', async t => {
+  const page = await openEditor(t);
+  await page.click('#voxelDesk summary');
+  const copy = page.locator('#vCopyUp');
+  const grid = page.locator('#vGrid');
+  const voxel = async () => (await downloadJSON(page, () => page.keyboard.press('Control+s'))).data.voxel;
+  assert.equal(await copy.count(), 1);
+  assert.ok(await copy.isDisabled());
+  await grid.click();
+  await page.fill('#vInk', '#ff0033');
+  await grid.click({ position: { x: 20, y: 20 } });
+  const original = await voxel();
+  const bottom = original.cells.slice(0, 256);
+  assert.equal(new Set(bottom.filter(Boolean)).size, 2);
+  await copy.click();
+  const copied = await voxel();
+  assert.equal(copied.z, 1);
+  assert.deepEqual(copied.cells, [...bottom, ...bottom, ...original.cells.slice(512)]);
+  await page.click('#vUndo');
+  assert.deepEqual((await voxel()).cells, original.cells);
+  assert.ok(await copy.isDisabled());
+  await page.click('#vRedo');
+  assert.deepEqual(await voxel(), copied);
+  await page.focus('#vz');
+  await page.keyboard.press('Home');
+  assert.ok(await copy.isDisabled());
+  await page.keyboard.press('End');
+  await grid.click();
+  assert.ok(await copy.isDisabled());
+  assert.equal((await voxel()).cells.length, 4096);
+});
