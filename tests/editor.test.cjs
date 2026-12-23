@@ -527,3 +527,24 @@ test('배치 CSV는 JSON과 같은 타일 번호를 행별로 내보낸다', asy
   assert.ok(rows.every(row => row.length === data.columns));
   assert.deepEqual(rows.flat(), data.tileIds);
 });
+
+test('타일 찍기는 배치를 건드리지 않고 빈 칸에서 지우개를 고른다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  await page.click('#exampleTiles');
+  const canvas = page.locator('#mapOut');
+  const {width, height} = await canvas.boundingBox();
+  const cell = {position: {x: width/2, y: height/2}};
+  await page.click('#bank button:nth-child(2)');
+  await canvas.click(cell);
+  await page.click('#mapErase');
+  await page.click('#mapPick');
+  await canvas.click(cell);
+  assert.equal(await page.textContent('#bank .active'), '2');
+  assert.equal(await page.getAttribute('#mapPick','aria-pressed'), 'false');
+  await canvas.click({position: {x: 4,y: 4}, modifiers: ['Alt']});
+  assert.ok(await page.locator('#mapErase.active').count());
+  await page.click('#mapUndo');
+  const {data} = await downloadJSON(page, () => page.click('#mapJSON'));
+  assert.ok(!data.tileIds.some(Boolean));
+});
