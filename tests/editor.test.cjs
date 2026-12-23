@@ -199,3 +199,37 @@ test('타일맵에서 취소한 획과 크기 변경을 다시 실행하고 새�
   await undo.click();
   assert.deepEqual(await readMap(), wider);
 });
+
+test('복셀 층을 빠르게 칠하고 지울 때 칸이 이어지고 한 획 단위로 취소된다', async t => {
+  const page = await openEditor(t);
+  await page.click('#voxelDesk summary');
+  const grid = page.locator('#vGrid');
+  await grid.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const box = await grid.boundingBox();
+  const move = ([x, y]) => page.mouse.move(
+    box.x + (x + 0.5) * box.width / 16, box.y + (y + 0.5) * box.height / 16
+  );
+  async function stroke(start, ...points) {
+    await move(start);
+    await page.mouse.down();
+    for (const point of points) await move(point);
+    await page.mouse.up();
+  }
+  async function occupied() {
+    const { data } = await downloadJSON(page, () => page.keyboard.press('Control+s'));
+    return data.voxel.cells.flatMap((value, i) => value ? [i] : []);
+  }
+  await stroke([1, 1], [7, 1], [10, 4]);
+  const path = [17, 18, 19, 20, 21, 22, 23, 40, 57, 74];
+  assert.deepEqual(await occupied(), path);
+  await page.click('#vErase');
+  await stroke([6, 1], [2, 1]);
+  assert.deepEqual(await occupied(), [17, 23, 40, 57, 74]);
+  await page.click('#vUndo');
+  assert.deepEqual(await occupied(), path);
+  await page.click('#vUndo');
+  assert.deepEqual(await occupied(), []);
+  await page.click('#vErase');
+  await stroke([2, 2], [-1, 2], [8, 2]);
+  assert.deepEqual(await occupied(), [34, 40]);
+});
