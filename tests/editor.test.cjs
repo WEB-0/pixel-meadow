@@ -645,3 +645,20 @@ test('선택한 프레임 영역을 지운 뒤 한 번에 원복한다',async t=
   await page.click('#undo');
   assert.equal(await pixels(),before);
 });
+
+test('전체 선택은 현재 프레임의 그림만 복사하고 Esc로 해제한다', async t => {
+  const page = await openEditor(t);
+  await page.click('#sample');
+  if (!await page.locator('#framePick').isVisible()) await page.click('#desk summary');
+  await page.selectOption('#framePick','2');
+  await page.keyboard.press('Control+a');
+  const expected = await page.locator('#out').evaluate(el => [el._sheet.cellW, el._sheet.heights[2]].join(' × '));
+  await page.click('#copyPixels',{timeout:3000});
+  assert.ok((await page.textContent('#clipStatus')).includes(expected));
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isDisabled('#copyPixels'));
+  await page.click('#selectFrame');
+  assert.ok(await page.isEnabled('#selectionPNG'));
+  await page.selectOption('#framePick','');
+  assert.ok(await page.isDisabled('#selectFrame'));
+});
