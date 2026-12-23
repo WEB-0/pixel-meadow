@@ -178,7 +178,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
  <p class="foot" role="status" id="faceMsg"></p>
  <div class="chips"><button class="chip" id="vTurn">시점 90° 회전</button><button class="chip" id="vMinus" aria-label="3D 뷰 축소">−</button><output id="vZoom">100%</output><button class="chip" id="vPlus" aria-label="3D 뷰 확대">＋</button><button class="chip" id="vHome">시점 초기화</button></div></figure></div>
  <p id="orbitHelp" class="foot">붙이기: 면에서 끌어 한 층 그리기 · 지우기: 누른 채 쓸어 보이는 표면 한 겹 지우기 · Alt/Option+드래그: 회전 · 휠/핀치: 확대·축소 · Shift+드래그/두 손가락 이동: 화면 이동</p>
- <div class="chips"><button class="chip" id="vPNG">현재 시점 PNG 저장</button></div>
+ <div class="chips"><button class="chip" id="vLayerPNG" disabled>현재 층 PNG</button><button class="chip" id="vPNG">현재 시점 PNG 저장</button></div>
  <div class="chips"><button class="btn" id="vGLB">Godot · GLB 저장</button><button class="btn" id="vDAE">Unity · DAE 저장</button></div>
  <p class="foot">DAE(COLLADA)는 Unity에서도 읽는 3D 모델 교환 파일입니다. Assets에 넣고 씬으로 끌어오세요. 두 형식 모두 메시와 색상을 저장합니다. 16칸 = 1미터 · Y축이 위쪽입니다.</p>
 </details>
@@ -1133,7 +1133,7 @@ function drawVoxel(){
  paintCamera();
  $('#vz').value=vox.z;$('#vzVal').textContent=(vox.z+1)+' / 16';
  $('#vRotateLayer').disabled=!vox.cells.slice(vox.z*256,vox.z*256+256).some(Boolean);
- $('#vClearLayer').disabled=$('#vRotateLayer').disabled;
+ $('#vLayerPNG').disabled=$('#vClearLayer').disabled=$('#vRotateLayer').disabled;
  $('#vMirror').disabled=mirrorPairs().next().done;
  const reason=copyUpBlocker();
  $('#vCopyUp').disabled=!!reason;
@@ -1463,6 +1463,16 @@ vView.onkeydown=e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;
  switch(e.key){case 'ArrowLeft':camera.yaw-=Math.PI/12;break;case 'ArrowRight':camera.yaw+=Math.PI/12;break;
  case 'ArrowUp':camera.pitch+=Math.PI/12;break;case 'ArrowDown':camera.pitch-=Math.PI/12;break;case 'Home':Object.assign(camera,cameraDefaults);break;default:return}
  e.preventDefault();cameraChanged()};
+$('#vLayerPNG').onclick=()=>{
+ const canvas=clipCanvas(16,16),ctx=canvas.getContext('2d');
+ for(let i=0;i<256;i++){
+  const value=vox.cells[vox.z*256+i];
+  if(!value)continue;
+  ctx.fillStyle=vHex(value);
+  ctx.fillRect(i%16,i>>4,1,1);
+ }
+ savePNG(canvas,'layer_'+(vox.z+1)+'.png');
+};
 $('#vPNG').onclick=()=>{paintCamera();savePNG(vView,'voxel.png')};
 // Emit only exposed faces. (x,y,z) in the workbench becomes (x,z,-y) in model space.
 function voxelMesh(cells){

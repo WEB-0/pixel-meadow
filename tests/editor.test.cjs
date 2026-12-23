@@ -576,3 +576,16 @@ test('선택 영역 PNG는 배율을 반영하고 복사 버퍼를 변경하지 
   await page.keyboard.press('Escape');
   assert.ok(await button.isDisabled());
 });
+
+test('층 PNG는 격자 없이 16픽셀로 내보낸다',async t=>{
+  const page=await openEditor(t);
+  await page.click('#voxelDesk summary');
+  assert.ok(await page.isDisabled('#vLayerPNG'));
+  await page.click('#vGrid');
+  const pending=page.waitForEvent('download');
+  await page.click('#vLayerPNG');
+  const file=await pending;
+  const png=await readFile(await file.path());
+  assert.equal(file.suggestedFilename(),'layer_1.png');
+  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[16,16]);
+});
