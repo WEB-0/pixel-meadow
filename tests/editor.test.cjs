@@ -402,3 +402,28 @@ test('복셀 좌우 반전은 현재 층의 색과 빈칸만 맞바꾸며 한 �
   await flip.click();
   assert.deepEqual(await cells(), before);
 });
+
+test('격자 회전은 선택한 층만 시계 방향으로 돌리고 네 번 돌리면 원상 복구된다', async t => {
+  const page = await openEditor(t);
+  await page.click('#voxelDesk summary');
+  const rotate = page.locator('#vRotateLayer');
+  assert.equal(await rotate.count(), 1);
+  assert.ok(await rotate.isDisabled());
+  await page.locator('#vGrid').click({ position: { x: 22, y: 48 } });
+  await page.click('#vCopyUp');
+  const model = async () => (await downloadJSON(page, () => page.keyboard.press('Control+s'))).data.voxel;
+  const original = await model();
+  const expected = structuredClone(original);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      expected.cells[256 + 16 * x + 15 - y] = original.cells[256 + 16 * y + x];
+    }
+  }
+  await rotate.click();
+  assert.deepEqual(await model(), expected);
+  await page.click('#vUndo');
+  assert.deepEqual(await model(), original);
+  await page.click('#vRedo');
+  for (let i = 0; i < 3; i++) await rotate.click();
+  assert.deepEqual(await model(), original);
+});
