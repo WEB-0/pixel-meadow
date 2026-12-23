@@ -427,3 +427,37 @@ test('격자 회전은 선택한 층만 시계 방향으로 돌리고 네 번 �
   for (let i = 0; i < 3; i++) await rotate.click();
   assert.deepEqual(await model(), original);
 });
+
+test('선택한 프레임 PNG는 배율을 적용하고 전체 시트에서는 비활성화된다', async t => {
+  const page = await openEditor(t);
+  await page.click('#sample');
+  const save = page.locator('#framePNG');
+  assert.equal(await save.count(), 1);
+  await page.click('#sheetView');
+  assert.ok(await save.isDisabled());
+  if (!await page.locator('#framePick').isVisible()) await page.click('#desk summary');
+  await page.selectOption('#framePick', '2');
+  await page.selectOption('#exportScale', '2');
+  const download = page.waitForEvent('download');
+  await save.click();
+  const file = await download;
+  assert.match(file.suggestedFilename(), /^frame_3_/);
+  const png = (await readFile(await file.path())).toString('base64');
+  assert.ok(await page.evaluate(async data => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + data;
+    await img.decode();
+    const sheet = document.querySelector('#out')._sheet;
+    const {cellW:w, cellH:h, cols} = sheet;
+    if (img.width !== 2*w || img.height !== 2*h) return false;
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const actual = c.toDataURL();
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sheet.small, (2%cols)*w, Math.floor(2/cols)*h, w, h, 0, 0, c.width, c.height);
+    return actual === c.toDataURL();
+  }, png));
+});
