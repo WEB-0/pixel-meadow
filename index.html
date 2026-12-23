@@ -169,7 +169,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
  <p class="foot">16 × 16 × 16 공간입니다. 층을 고르고 왼쪽에 그리면 오른쪽에 입체로 쌓여요. 바로 위층이 비어 있으면 현재 층을 복사할 수 있어요.</p>
  <div class="chips"><label>층 <input type="range" id="vz" min="0" max="15" value="0"> <output id="vzVal">1 / 16</output></label>
  <label>블록 색 <input type="color" id="vInk" value="#9ac5a9"></label><button class="chip" id="vErase" aria-pressed="false">지우개</button>
- <button class="chip" id="vUndo" disabled>복셀 변경 취소</button><button class="chip" id="vRedo" disabled>복셀 다시 실행</button><button class="chip" id="vRotateLayer" disabled>현재 층 90° ↻</button><button class="chip" id="vMirror" title="왼쪽 격자를 기준으로 현재 층만 좌우로 뒤집습니다" disabled>현재 층 좌우 반전</button><button class="chip" id="vClearLayer" disabled>현재 층 비우기</button><button class="chip" id="vCopyUp" disabled>위층에 복사</button><button class="chip" id="vFromFrame" disabled>프레임 → 현재 층</button></div>
+ <button class="chip" id="vUndo" disabled>복셀 변경 취소</button><button class="chip" id="vRedo" disabled>복셀 다시 실행</button><button class="chip" id="vRotateLayer" disabled>현재 층 90° ↻</button><button class="chip" id="vMirror" title="왼쪽 격자를 기준으로 현재 층만 좌우로 뒤집습니다" disabled>현재 층 좌우 반전</button><button class="chip" id="vGravity" title="모든 층의 빈 공간을 아래부터 메웁니다">중력 적용</button><button class="chip" id="vClearLayer" disabled>현재 층 비우기</button><button class="chip" id="vCopyUp" disabled>위층에 복사</button><button class="chip" id="vFromFrame" disabled>프레임 → 현재 층</button></div>
  <div class="vpanels"><figure><figcaption>현재 층 · 연한 점은 아래층</figcaption><canvas tabindex="0" id="vGrid" width="256" height="256" aria-label="복셀 층 편집"></canvas></figure>
  <figure><figcaption>3D 뷰 · 면 편집</figcaption>
  <div class="chips" id="faceTools" aria-label="3D 뷰 도구"><button class="chip active" data-face="orbit" aria-pressed="true">둘러보기</button><button class="chip" data-face="add" aria-pressed="false">＋ 면에 붙이기</button><button class="chip" data-face="remove" aria-pressed="false">− 블록 지우기</button></div>
@@ -1379,6 +1379,25 @@ $('#vMirror').onclick=()=>{
  if(!before.size)return;
  recordVoxel(before);drawVoxel();markProject();
  $('#faceMsg').textContent=(vox.z+1)+'층을 격자 기준으로 좌우 반전했습니다.';
+};
+$('#vGravity').onclick=()=>{
+ if(voxelBusy())return;
+ const before=new Map();
+ for(let col=0;col<256;col++){
+  let dest=col;
+  for(let src=col;src<vox.cells.length;src+=256){
+   if(!vox.cells[src])continue;
+   if(src!==dest){
+    if(!before.has(dest))before.set(dest,vox.cells[dest]);
+    before.set(src,vox.cells[src]);
+    vox.cells[dest]=vox.cells[src];vox.cells[src]=0;
+   }
+   dest+=256;
+  }
+ }
+ if(!before.size){$('#faceMsg').textContent='떠 있는 블록이 없습니다.';return}
+ recordVoxel(before);drawVoxel();markProject();
+ $('#faceMsg').textContent='모든 층의 블록을 아래로 내렸습니다.';
 };
 $('#vClearLayer').onclick=()=>{
  if(voxelBusy())return;
