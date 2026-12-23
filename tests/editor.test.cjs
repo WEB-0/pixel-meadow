@@ -273,3 +273,34 @@ test('복셀 획과 예시 교체를 다시 실행하고 새 작업이나 파일
   assert.ok(await redo.isDisabled());
   assert.ok(await page.locator('#vUndo').isDisabled());
 });
+
+test('실행 취소와 다시 실행은 포커스가 있는 캔버스의 기록만 바꾼다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  await page.click('#exampleTiles');
+  await page.click('#mapOut');
+  await page.click('#voxelDesk summary');
+  await page.click('#vGrid');
+  const map = page.locator('#mapRedo');
+  const vox = page.locator('#vRedo');
+  await page.keyboard.press('Control+z');
+  assert.ok(await vox.isEnabled());
+  assert.ok(await map.isDisabled());
+  await page.keyboard.press('Control+Shift+z');
+  assert.ok(await vox.isDisabled());
+  await page.focus('#mapOut');
+  await page.keyboard.press('Meta+z');
+  assert.ok(await map.isEnabled());
+  assert.ok(await vox.isDisabled());
+  await page.keyboard.press('Control+y');
+  assert.ok(await map.isDisabled());
+  await page.focus('#projectName');
+  await page.keyboard.press('Control+z');
+  assert.ok(await map.isDisabled());
+  assert.ok(await vox.isDisabled());
+  await page.focus('#vIso');
+  await page.keyboard.press('Meta+z');
+  assert.ok(await vox.isEnabled());
+  await page.keyboard.press('Meta+Shift+z');
+  assert.ok(await vox.isDisabled());
+});
