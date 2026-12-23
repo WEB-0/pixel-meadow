@@ -233,3 +233,43 @@ test('복셀 층을 빠르게 칠하고 지울 때 칸이 이어지고 한 획 �
   await stroke([2, 2], [-1, 2], [8, 2]);
   assert.deepEqual(await occupied(), [34, 40]);
 });
+
+test('복셀 획과 예시 교체를 다시 실행하고 새 작업이나 파일을 열면 기록을 비운다', async t => {
+  const page = await openEditor(t);
+  await page.click('#voxelDesk summary');
+  const redo = page.locator('#vRedo');
+  assert.equal(await redo.count(), 1);
+  assert.ok(await redo.isDisabled());
+  const save = () => downloadJSON(page, () => page.keyboard.press('Control+s'));
+  const grid = page.locator('#vGrid');
+  await grid.click();
+  const painted = await save();
+  await page.click('#vErase');
+  await grid.click();
+  await page.click('#vUndo');
+  await page.click('#vUndo');
+  await redo.click();
+  assert.deepEqual((await save()).data.voxel.cells, painted.data.voxel.cells);
+  await redo.click();
+  assert.ok(!(await save()).data.voxel.cells.some(Boolean));
+  assert.ok(await redo.isDisabled());
+  await page.click('#vSamples button:first-child');
+  const sample = await save();
+  await page.click('#vUndo');
+  await redo.click();
+  assert.deepEqual((await save()).data.voxel.cells, sample.data.voxel.cells);
+  await page.click('#vUndo');
+  await page.click('#vErase');
+  await grid.click(); // 빈 칸을 지우는 동작은 기록을 바꾸지 않는다.
+  assert.ok(await redo.isEnabled());
+  await page.click('#vErase');
+  await grid.click();
+  assert.ok(await redo.isDisabled());
+  await page.click('#vUndo');
+  assert.ok(await redo.isEnabled());
+  page.once('dialog', dialog => dialog.accept());
+  await page.setInputFiles('#projectFile', sample.path);
+  await page.waitForFunction(() => document.querySelector('#fileStatus').textContent.includes('열었습니다'));
+  assert.ok(await redo.isDisabled());
+  assert.ok(await page.locator('#vUndo').isDisabled());
+});

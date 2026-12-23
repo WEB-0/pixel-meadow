@@ -168,7 +168,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
  <p class="foot">16 × 16 × 16 공간입니다. 층을 고르고 왼쪽에 그리면 오른쪽에 입체로 쌓여요.</p>
  <div class="chips"><label>층 <input type="range" id="vz" min="0" max="15" value="0"> <output id="vzVal">1 / 16</output></label>
  <label>블록 색 <input type="color" id="vInk" value="#9ac5a9"></label><button class="chip" id="vErase" aria-pressed="false">지우개</button>
- <button class="chip" id="vUndo" disabled>복셀 변경 취소</button><button class="chip" id="vFromFrame" disabled>프레임 → 현재 층</button></div>
+ <button class="chip" id="vUndo" disabled>복셀 변경 취소</button><button class="chip" id="vRedo" disabled>복셀 다시 실행</button><button class="chip" id="vFromFrame" disabled>프레임 → 현재 층</button></div>
  <div class="vpanels"><figure><figcaption>현재 층 · 연한 점은 아래층</figcaption><canvas id="vGrid" width="256" height="256" aria-label="복셀 층 편집"></canvas></figure>
  <figure><figcaption>3D 뷰 · 면 편집</figcaption>
  <div class="chips" id="faceTools" aria-label="3D 뷰 도구"><button class="chip active" data-face="orbit" aria-pressed="true">둘러보기</button><button class="chip" data-face="add" aria-pressed="false">＋ 면에 붙이기</button><button class="chip" data-face="remove" aria-pressed="false">− 블록 지우기</button></div>
@@ -1022,7 +1022,7 @@ $('#exampleMap').onclick=()=>{
 };
 
 // A 16³ volume, encoded as 0 for empty, 1 + RGB for an occupied cube (including black).
-const vox={cells:new Array(4096).fill(0),z:0,turn:0,undo:[]};let vStroke=null;
+const vox={cells:new Array(4096).fill(0),z:0,turn:0,undo:[],redo:[]};let vStroke=null;
 const vHex=n=>'#'+(n-1).toString(16).padStart(6,'0');
 function shade(n,f){const c=n-1;return 'rgb('+[c>>16,(c>>8)&255,c&255].map(v=>Math.round(v*f)).join(',')+')'}
 const cameraDefaults={yaw:Math.PI/4,pitch:Math.PI/6,zoom:1,panX:0,panY:0};
@@ -1037,7 +1037,7 @@ function drawVoxel(){
  if(!n&&vox.z&&vox.cells[(vox.z-1)*256+i]){g.fillStyle=vHex(vox.cells[(vox.z-1)*256+i]);g.globalAlpha=.45;g.fillRect(x+5,y+5,6,6);g.globalAlpha=1}}
  paintCamera();
  $('#vz').value=vox.z;$('#vzVal').textContent=(vox.z+1)+' / 16';
- $('#vUndo').disabled=!vox.undo.length;$('#vPNG').disabled=$('#vGLB').disabled=$('#vDAE').disabled=!vox.cells.some(Boolean);
+ $('#vUndo').disabled=!vox.undo.length;$('#vRedo').disabled=!vox.redo.length;$('#vPNG').disabled=$('#vGLB').disabled=$('#vDAE').disabled=!vox.cells.some(Boolean);
 }
 function renderVoxelIso(canvas,cells,cam=cameraDefaults){
  const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,k=w/25*cam.zoom;
@@ -1125,7 +1125,7 @@ function eraseSegment(b,pos){
  for(let j=0;j<=steps;j++){
   const t=j/steps,k=b.pick(from[0]+(to[0]-from[0])*t,from[1]+(to[1]-from[1])*t);
   if(k<0||!vox.cells[k]||b.undo.has(k))continue;
-  if(!b.undo.size){vox.undo.push(b.undo);if(vox.undo.length>80)vox.undo.shift()}
+  if(!b.undo.size)recordVoxel(b.undo);
   b.undo.set(k,vox.cells[k]);vox.cells[k]=0;vox.z=k>>8;changed=true;
  }
  if(changed){drawVoxel();markProject();$('#faceMsg').textContent='표면 블록 '+b.undo.size+'개를 지웠습니다. 한 번 더 쓸면 다음 겹이 지워져요.'}
@@ -1158,7 +1158,7 @@ function brushSegment(pos){
   const t=lo+(hi-lo)*i/steps,p=dest.slice();p[u]=Math.floor(from[0]+t*d[0]);p[v]=Math.floor(from[1]+t*d[1]);
   if(p[u]<0||p[u]>=16||p[v]<0||p[v]>=16)continue;
   const k=p[0]+16*p[1]+256*p[2];if(vox.cells[k])continue;
-  if(!b.undo.size){vox.undo.push(b.undo);if(vox.undo.length>80)vox.undo.shift()}
+  if(!b.undo.size)recordVoxel(b.undo);
   b.undo.set(k,0);vox.cells[k]=b.value;vox.z=p[2];changed=true;
  }
  if(changed){drawVoxel();markProject();$('#faceMsg').textContent='한 획에 블록 '+b.undo.size+'개를 붙였습니다.'}
@@ -1203,7 +1203,7 @@ for(const [type,name,z,ink] of [['sakura','벚꽃나무',11,'#ffdbdb'],['cabin',
  btn.onclick=()=>{
   if(vox.cells.some(Boolean)&&!confirm('현재 복셀 모델을 '+name+' 예시로 바꿀까요? 프레임과 타일맵은 그대로 유지됩니다.'))return;
   const diff=new Map();model.forEach((n,i)=>{if(n!==vox.cells[i])diff.set(i,vox.cells[i])});
-  if(diff.size){vox.undo.push(diff);if(vox.undo.length>80)vox.undo.shift()}
+  if(diff.size)recordVoxel(diff);
   vStroke=null;vox.cells=model.slice();vox.z=z;vox.turn=0;Object.assign(camera,cameraDefaults);$('#vInk').value=ink;
   $('#vErase').classList.remove('active');$('#vErase').setAttribute('aria-pressed','false');
   drawVoxel();markProject();
@@ -1216,7 +1216,7 @@ function voxelChange(e){
  for(const cell of strokeCells(vStroke,e,16,16)){
   const k=vox.z*256+cell;
   if(vox.cells[k]===val)continue;
-  if(!before.size){vox.undo.push(before);if(vox.undo.length>80)vox.undo.shift()}
+  if(!before.size)recordVoxel(before);
   if(!before.has(k))before.set(k,vox.cells[k]);
   vox.cells[k]=val;changed=true;
  }
@@ -1232,7 +1232,20 @@ $('#vGrid').onpointermove=e=>{if(vStroke?.id===e.pointerId)voxelChange(e)};
 $('#vGrid').onlostpointercapture=e=>{if(vStroke?.id===e.pointerId)vStroke=null};
 $('#vz').oninput=e=>{vStroke=null;vox.z=+e.target.value;drawVoxel();markProject()};
 $('#vErase').onclick=e=>{const on=e.target.classList.toggle('active');e.target.setAttribute('aria-pressed',String(on))};
-$('#vUndo').onclick=()=>{vStroke=null;const u=vox.undo.pop();if(u)for(const [k,n] of u)vox.cells[k]=n;drawVoxel();markProject()};
+function recordVoxel(change){
+ vox.redo.length=0;
+ vox.undo.push(change);if(vox.undo.length>80)vox.undo.shift();
+}
+function restoreVoxel(from,to){
+ const change=from.pop();if(!change)return;
+ vStroke=faceBrush=null;
+ // 바뀐 칸의 현재 색을 반대 방향 기록으로 보관한다.
+ const inverse=new Map();
+ for(const [k,n] of change){inverse.set(k,vox.cells[k]);vox.cells[k]=n}
+ to.push(inverse);drawVoxel();markProject();
+}
+$('#vUndo').onclick=()=>restoreVoxel(vox.undo,vox.redo);
+$('#vRedo').onclick=()=>restoreVoxel(vox.redo,vox.undo);
 let cameraRAF=0;const orbitPointers=new Map();
 function cameraChanged(){
  faceBrush=null;
@@ -1342,8 +1355,9 @@ $('#vFromFrame').onclick=()=>{const s=out._sheet;if(!s)return;
  const i=frameIndex??0,k=Math.min(16/s.cellW,16/s.cellH),w=Math.max(1,Math.round(s.cellW*k)),h=Math.max(1,Math.round(s.cellH*k));
  g.drawImage(s.small,i%s.cols*s.cellW,Math.floor(i/s.cols)*s.cellH,s.cellW,s.cellH,(16-w)>>1,(16-h)>>1,w,h);
  const d=g.getImageData(0,0,16,16).data,u=new Map();
- for(let j=0;j<256;j++){if(d[j*4+3]<128)continue;const idx=vox.z*256+j;u.set(idx,vox.cells[idx]);vox.cells[idx]=1+d[j*4]*65536+d[j*4+1]*256+d[j*4+2]}
- if(u.size){vox.undo.push(u);if(vox.undo.length>80)vox.undo.shift()}drawVoxel();markProject();
+ for(let j=0;j<256;j++){if(d[j*4+3]<128)continue;const idx=vox.z*256+j;const color=1+d[j*4]*65536+d[j*4+1]*256+d[j*4+2];
+  if(vox.cells[idx]!==color){u.set(idx,vox.cells[idx]);vox.cells[idx]=color}}
+ if(u.size){recordVoxel(u);drawVoxel();markProject()}
 };drawVoxel();
 
 // Portable projects contain immutable PNG sources, editable layers, and two independent grids.
@@ -1426,7 +1440,7 @@ function applyProject({p,imgs}){
  $('#desk').hidden=$('#playbar').hidden=true;$('#sheetWrap').style.display='none';drop.querySelector('b').textContent='사진 선택 또는 끌어놓기';$('#info').textContent='사진을 넣거나 빈 도트 프레임을 만들어 보세요.'}
  Object.assign(m,{cols:a.cols,rows:a.rows,size:a.size,ids:a.ids,tiles:a.tiles.map(i=>imgs[i]),active:a.active,undo:[],redo:[]});
  mapStroke=null;syncMapSize();refreshMap();$('#mapMsg').textContent='';
- Object.assign(vox,{cells:b.cells,z:b.z,turn:b.turn,undo:[]});
+ Object.assign(vox,{cells:b.cells,z:b.z,turn:b.turn,undo:[],redo:[]});
  for(const k of Object.keys(cameraDefaults))camera[k]=b.camera?b.camera[k]:cameraDefaults[k]+(k==='yaw'?b.turn*Math.PI/2:0);
  $('#vInk').value=b.ink;drawVoxel();
 }
