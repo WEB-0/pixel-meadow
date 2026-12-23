@@ -133,7 +133,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
         <button class="chip" data-tool="erase">지우개</button><button class="chip" data-tool="pick">스포이트</button><button class="chip" data-tool="move">▧ 선택·이동</button>
         <input type="color" id="ink" value="#70596f" aria-label="연필 색상">
         <button class="chip" id="undo">획 취소</button><button class="chip" id="redo">획 복구</button></div>
-      <div class="chips"><button class="chip" id="copyPixels" aria-keyshortcuts="Control+C Meta+C" disabled>선택 복사</button><button class="chip" id="selectionPNG" disabled>선택 영역 PNG</button>
+      <div class="chips"><button class="chip" id="copyPixels" aria-keyshortcuts="Control+C Meta+C" disabled>선택 복사</button><button class="chip" id="eraseBox" disabled>선택 지우기</button><button class="chip" id="selectionPNG" disabled>선택 영역 PNG</button>
         <button class="chip" id="pastePixels" aria-keyshortcuts="Control+V Meta+V" disabled>픽셀 붙여넣기</button>
         <span class="foot" id="clipStatus" role="status"></span></div>
       <p class="foot">선택·이동으로 범위를 그린 뒤 Ctrl+C / ⌘C로 복사하세요. 대상 프레임에서 Ctrl+V / ⌘V로 붙이고 점선 안을 끌어 옮깁니다. Esc는 선택 해제입니다.</p>
@@ -640,7 +640,7 @@ function updateInfo(sheet,W,H){
 $('#exportScale').onchange=()=>{const s=out._sheet;if(s)updateInfo(s,s.W,s.H)};
 function syncEditor(){
  const i=frameIndex??0,l=layers[i];if(!l)return;
- $('#selectionPNG').disabled=$('#copyPixels').disabled=!(tool==='move'&&selection);
+ $('#eraseBox').disabled=$('#selectionPNG').disabled=$('#copyPixels').disabled=!(tool==='move'&&selection);
  $('#pastePixels').disabled=!pixelClip;
  $('#framePNG').disabled=frameIndex===null;
  $('#framePick').value=frameIndex??'';$('#prevSlot').disabled=i===0;$('#nextSlot').disabled=i===layers.length-1;
@@ -751,6 +751,14 @@ function selectionImage(){
  else c.drawImage(s.small,sx+r.x,sy+r.y,r.w,r.h,0,0,r.w,r.h);
  return {image,x:r.x,y:r.y-pad};
 }
+$('#eraseBox').onclick=()=>{
+ if(!selection||gesture||stroke||tool!=='move')return;
+ const {x,y,w,h}=selection,{sx,sy}=editSpace();
+ const ctx=out._sheet.small.getContext('2d');
+ const before=ctx.getImageData(sx+x,sy+y,w,h).data;
+ if(!before.some((value,i)=>i%4===3&&value))return;
+ commitPatch(x,y,w,h,before,new Uint8ClampedArray(before.length),null);
+};
 $('#selectionPNG').onclick=()=>{
  const clip=selectionImage();if(!clip)return;
  const {image}=clip,z=+$('#exportScale').value;

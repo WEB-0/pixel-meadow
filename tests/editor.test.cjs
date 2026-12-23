@@ -624,3 +624,24 @@ test('떠 있는 복셀을 아래로 내려도 색 순서와 취소 기록을 �
   await page.click('#vUndo');
   assert.deepEqual(await cells(),initial);
 });
+
+test('선택한 프레임 영역을 지운 뒤 한 번에 원복한다',async t=>{
+  const page=await openEditor(t);
+  await page.click('#sample');
+  if (!await page.locator('#framePick').isVisible()) await page.click('#desk summary');
+  await page.selectOption('#framePick','2');
+  await page.click('[data-tool="move"]');
+  const pixels=()=>page.evaluate(()=>document.querySelector('#out')._sheet.small.toDataURL());
+  const before=await pixels();
+  const canvas=page.locator('#out');
+  await canvas.scrollIntoViewIfNeeded();
+  const {x,y,width,height}=await canvas.boundingBox();
+  await page.mouse.move(x+2,y+2);
+  await page.mouse.down();
+  await page.mouse.move(x+width-2,y+height-2,{steps:5});
+  await page.mouse.up();
+  await page.click('#eraseBox');
+  assert.notEqual(await pixels(),before);
+  await page.click('#undo');
+  assert.equal(await pixels(),before);
+});
