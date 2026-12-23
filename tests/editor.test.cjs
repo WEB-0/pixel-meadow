@@ -589,3 +589,20 @@ test('층 PNG는 격자 없이 16픽셀로 내보낸다',async t=>{
   assert.equal(file.suggestedFilename(),'layer_1.png');
   assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[16,16]);
 });
+
+test('지도 반전은 행 경계를 지키며 각각 취소된다',async t=>{
+  const page=await openEditor(t);
+  await page.click('#mapDesk summary');
+  await page.click('#exampleMap');
+  const read=async()=> (await downloadJSON(page,()=>page.click('#mapJSON'))).data;
+  const a=await read();
+  await page.click('#mapFlipX');
+  const b=await read();
+  assert.deepEqual(b.tileIds.slice(0,a.columns),a.tileIds.slice(0,a.columns).reverse());
+  await page.click('#mapFlipY');
+  assert.deepEqual((await read()).tileIds,[...a.tileIds].reverse());
+  await page.click('#mapUndo');
+  assert.deepEqual(await read(),b);
+  await page.click('#mapUndo');
+  assert.deepEqual(await read(),a);
+});
