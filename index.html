@@ -155,7 +155,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
 </div>
 <details id="mapDesk" class="block mapdesk"><summary>▦ 타일맵 작업대</summary>
   <p class="foot">프레임을 타일로 등록하고, 타일을 골라 지도에 그리세요. 등록한 타일은 원본 편집과 별도로 보관됩니다.</p>
-  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapPick" aria-pressed="false" title="지도에서 한 칸을 눌러 타일을 선택합니다 (Alt+클릭)">타일 찍기</button><button class="chip" id="mapFill" aria-pressed="false" title="상하좌우로 이어진 같은 타일을 채웁니다">영역 채우기</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" title="한 획, 지도 크기 변경, 예시 지도 배치를 되돌립니다" disabled>배치 취소</button><button class="chip" id="mapRedo" title="취소한 지도 변경을 다시 적용합니다" disabled>다시 실행</button><button class="chip" id="mapFlipX">배치 좌우 반전</button><button class="chip" id="mapFlipY">배치 상하 반전</button><button class="chip" id="mapRotate" title="타일 그림은 그대로 두고 배치만 시계 방향으로 돌립니다">배치 90° 회전</button><button class="chip" id="mapClear" title="등록한 타일과 지도 크기는 유지합니다" disabled>배치 비우기</button></div>
+  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapPick" aria-pressed="false" title="지도에서 한 칸을 눌러 타일을 선택합니다 (Alt+클릭)">타일 찍기</button><button class="chip" id="mapFill" aria-pressed="false" title="상하좌우로 이어진 같은 타일을 채웁니다">영역 채우기</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" title="한 획, 지도 크기 변경, 예시 지도 배치를 되돌립니다" disabled>배치 취소</button><button class="chip" id="mapRedo" title="취소한 지도 변경을 다시 적용합니다" disabled>다시 실행</button><button class="chip" id="mapFlipX">배치 좌우 반전</button><button class="chip" id="mapFlipY">배치 상하 반전</button><button class="chip" id="mapRotate" title="타일 그림은 그대로 두고 배치만 시계 방향으로 돌립니다">배치 90° 회전</button><button class="chip" id="mapTrim" title="타일이 있는 가장 바깥쪽 행과 열까지 지도를 줄입니다" disabled>빈 여백 자르기</button><button class="chip" id="mapClear" title="등록한 타일과 지도 크기는 유지합니다" disabled>배치 비우기</button></div>
   <div id="bank" class="bank" aria-label="등록된 타일"></div>
   <div class="chips"><button class="chip" id="exampleTiles">＋ 초원 타일 6종</button><button class="chip" id="exampleMap">초원 예시 지도 열기</button></div>
   <div class="chips"><label>열 <input id="mapCols" type="number" min="1" max="64" value="12"></label><label>행 <input id="mapRows" type="number" min="1" max="64" value="8"></label>
@@ -957,7 +957,7 @@ function drawMap(target,step,grid){
 }
 function refreshMap(){drawMap(mapOut,24,true);mapButtons();markProject()}
 function syncMapHistory(){
- $('#mapClear').disabled=!m.ids.some(Boolean);
+ $('#mapTrim').disabled=$('#mapClear').disabled=!m.ids.some(Boolean);
  $('#mapUndo').disabled=!m.undo.length;
  $('#mapRedo').disabled=!m.redo.length;
 }
@@ -1100,6 +1100,25 @@ $('#mapRotate').onclick=()=>{
  }
  replaceLayout(rows,cols,m.size,rotated);
  $('#mapMsg').textContent='배치를 시계 방향으로 90° 돌렸습니다. '+m.cols+'열 × '+m.rows+'행';
+};
+$('#mapTrim').onclick=()=>{
+ let left=m.cols, right=-1, top=m.rows, bottom=-1;
+ m.ids.forEach((id,i)=>{
+  if(!id)return;
+  const x=i%m.cols, y=Math.floor(i/m.cols);
+  left=Math.min(left,x);right=Math.max(right,x);
+  top=Math.min(top,y);bottom=Math.max(bottom,y);
+ });
+ if(right<0)return;
+ const cols=right-left+1, rows=bottom-top+1;
+ if(cols===m.cols&&rows===m.rows){
+  $('#mapMsg').textContent='가장자리에 잘라낼 빈 여백이 없습니다.';
+  return;
+ }
+ const ids=[];
+ for(let y=top;y<=bottom;y++)ids.push(...m.ids.slice(y*m.cols+left,y*m.cols+right+1));
+ replaceLayout(cols,rows,m.size,ids);
+ $('#mapMsg').textContent='빈 여백을 잘랐습니다. '+cols+'열 × '+rows+'행';
 };
 $('#mapClear').onclick=()=>{
  replaceLayout(m.cols,m.rows,m.size,Array(m.ids.length).fill(0));
