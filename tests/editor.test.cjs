@@ -718,3 +718,32 @@ test('직사각형 지도 회전은 크기와 배치를 함께 바꾸고 취소�
   for (let i = 0; i < 3; i++) await page.click('#mapRotate');
   assert.deepEqual(await read(), before);
 });
+
+test('지도 빈 여백을 잘라도 안쪽 빈 칸과 타일은 보존되고 한 번에 되돌릴 수 있다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  await page.click('#exampleTiles');
+  const trim = page.locator('#mapTrim');
+  assert.ok(await trim.isDisabled());
+  const map = async () => (await downloadJSON(page, () => page.keyboard.press('Control+s'))).data.map;
+  const grid = page.locator('#mapOut');
+  const start = await map();
+  const cell = async (x, y) => {
+    const box = await grid.boundingBox();
+    await grid.click({position: {x: (x + 0.5)*box.width/start.cols, y: (y + 0.5)*box.height/start.rows}});
+  };
+  await page.click('#bank button:first-child');
+  await cell(2, 2);
+  await page.click('#bank button:nth-child(2)');
+  await cell(4, 3);
+  const full = await map();
+  await trim.click();
+  const small = { ...full, cols: 3, rows: 2, ids: [1, 0, 0, 0, 0, 2] };
+  assert.deepEqual(await map(), small);
+  assert.equal(await page.inputValue('#mapRows'), '2');
+  await trim.click(); // Already tight: do not consume an undo step.
+  await page.click('#mapUndo');
+  assert.deepEqual(await map(), full);
+  await page.click('#mapRedo');
+  assert.deepEqual(await map(), small);
+});
