@@ -693,3 +693,28 @@ test('선택 반전은 프레임 안의 픽셀만 뒤집고 한 번에 복구된
     assert.equal(await pixels(''),original);
   }
 });
+
+test('직사각형 지도 회전은 크기와 배치를 함께 바꾸고 취소·다시 실행된다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  await page.click('#exampleMap');
+  const read = async () => (await downloadJSON(page, () => page.click('#mapJSON'))).data;
+  const before = await read();
+  await page.click('#mapRotate');
+  const after = await read();
+  assert.equal(after.columns, before.rows);
+  assert.equal(after.rows, before.columns);
+  assert.equal(await page.inputValue('#mapCols'), String(after.columns));
+  assert.equal(await page.inputValue('#mapRows'), String(after.rows));
+  assert.equal(after.tileSize, before.tileSize);
+  for (let col = 0; col < before.columns; col++) {
+    const column = before.tileIds.filter((_, i) => i % before.columns === col);
+    assert.deepEqual(after.tileIds.slice(col * after.columns, (col + 1) * after.columns), column.reverse());
+  }
+  await page.click('#mapUndo');
+  assert.deepEqual(await read(), before);
+  await page.click('#mapRedo');
+  assert.deepEqual(await read(), after);
+  for (let i = 0; i < 3; i++) await page.click('#mapRotate');
+  assert.deepEqual(await read(), before);
+});
