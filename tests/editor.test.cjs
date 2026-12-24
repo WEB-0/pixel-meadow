@@ -662,3 +662,34 @@ test('전체 선택은 현재 프레임의 그림만 복사하고 Esc로 해제�
   await page.selectOption('#framePick','');
   assert.ok(await page.isDisabled('#selectFrame'));
 });
+
+test('선택 반전은 프레임 안의 픽셀만 뒤집고 한 번에 복구된다', async t => {
+  const page = await openEditor(t);
+  await page.click('#sample');
+  if (!await page.locator('#framePick').isVisible()) await page.click('#desk summary');
+  await page.selectOption('#framePick', '2');
+  const pixels = axis => page.locator('#out').evaluate((el,axis) => {
+    const {small,cellW:w,cellH:h,cols}=el._sheet;
+    const x=(2%cols)*w,y=Math.floor(2/cols)*h;
+    const c=document.createElement('canvas');
+    c.width=small.width;c.height=small.height;
+    const ctx=c.getContext('2d');ctx.drawImage(small,0,0);
+    if(axis){
+      ctx.clearRect(x,y,w,h);
+      ctx.translate(x+(axis==='X'?w:0),y+(axis==='Y'?h:0));
+      ctx.scale(axis==='X'?-1:1,axis==='Y'?-1:1);
+      ctx.drawImage(small,x,y,w,h,0,0,w,h);
+    }
+    return c.toDataURL();
+  },axis);
+  const original=await pixels('');
+  for(const axis of ['X','Y']){
+    await page.click('#selectFrame');
+    const expected=await pixels(axis);
+    assert.notEqual(original,expected);
+    await page.click('#flipBox'+axis);
+    assert.equal(await pixels(''),expected);
+    await page.click('#undo');
+    assert.equal(await pixels(''),original);
+  }
+});
