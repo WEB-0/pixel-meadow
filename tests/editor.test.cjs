@@ -747,3 +747,41 @@ test('지도 빈 여백을 잘라도 안쪽 빈 칸과 타일은 보존되고 �
   await page.click('#mapRedo');
   assert.deepEqual(await map(), small);
 });
+
+test('크기 기준에 따라 여백을 붙이고 잘릴 타일이 있을 때만 확인한다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  await page.click('#exampleMap');
+  const read = async () => (await downloadJSON(page, () => page.click('#mapJSON'))).data;
+  const resize = async (cols, rows, anchor) => {
+    await page.fill('#mapCols', String(cols));
+    await page.fill('#mapRows', String(rows));
+    await page.selectOption('#mapAnchor', anchor);
+    await page.click('#resizeMap');
+  };
+  const original = await read();
+  const { columns: w, rows: h, tileIds } = original;
+  const check = async (dx, dy) => {
+    const expected = Array((w + 3) * (h + 3)).fill(0);
+    tileIds.forEach((id, i) => expected[(Math.floor(i / w) + dy) * (w + 3) + i % w + dx] = id);
+    assert.deepEqual((await read()).tileIds, expected);
+  };
+  await resize(w + 3, h + 3, 'se');
+  await check(3, 3);
+  await resize(w, h, 'se');
+  assert.deepEqual(await read(), original);
+  await resize(w + 3, h + 3, 'center');
+  await check(1, 1);
+  await resize(w, h, 'center');
+  assert.deepEqual(await read(), original);
+  let warning;
+  page.once('dialog', d => { warning = d.message(); return d.dismiss(); });
+  await resize(1, 1, 'ne');
+  const lost = tileIds.filter(Boolean).length - Number(Boolean(tileIds[w - 1]));
+  assert.ok(warning.includes(lost + '칸'));
+  assert.deepEqual(await read(), original);
+  await page.click('#mapUndo');
+  await check(1, 1);
+  await page.click('#mapRedo');
+  assert.deepEqual(await read(), original);
+});
