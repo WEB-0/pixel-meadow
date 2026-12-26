@@ -928,3 +928,37 @@ test('왕복 재생은 양 끝을 반복하지 않고 같은 순서로 GIF를 �
     await page.waitForFunction(value => document.querySelector('#pingPong').checked === value, checked);
   }
 });
+
+test('Tiled 지도는 여러 줄 타일셋 PNG와 같은 크기·타일 번호로 저장한다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  assert.ok(await page.isDisabled('#mapTiled'));
+  await page.click('#exampleMap');
+  await page.click('#sample');
+  for (let i = 0; i < 3; i++) await page.click('#registerAll');
+  const count = await page.locator('#bank button').count();
+  assert.ok(count > 16);
+  await page.locator('#bank button').last().click();
+  const grid = page.locator('#mapOut');
+  const {width, height} = await grid.boundingBox();
+  const cell = x => grid.click({position: {x: (x + 0.5) * width / 12, y: height / 16}});
+  await cell(0);
+  await page.click('#mapErase');
+  await cell(1);
+  const {data: native} = await downloadJSON(page, () => page.click('#mapJSON'));
+  const {name, data: map} = await downloadJSON(page, () => page.click('#mapTiled'));
+  assert.equal(name, 'tilemap.tmj');
+  assert.equal(map.orientation, 'orthogonal');
+  assert.deepEqual([map.width, map.height], [native.columns, native.rows]);
+  assert.deepEqual(map.layers[0].data, native.tileIds);
+  assert.deepEqual(map.layers[0].data.slice(0, 2), [count, 0]);
+  const set = map.tilesets[0];
+  assert.deepEqual([set.firstgid, set.columns, set.tilecount], [1, 16, count]);
+  const pending = page.waitForEvent('download');
+  await page.click('#atlasPNG');
+  const atlas = await pending;
+  assert.equal(atlas.suggestedFilename(), set.image);
+  const png = await readFile(await atlas.path());
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [set.imagewidth, set.imageheight]);
+  assert.deepEqual([map.tilewidth, map.tileheight], [native.tileSize, native.tileSize]);
+});
