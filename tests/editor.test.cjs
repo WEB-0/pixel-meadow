@@ -494,6 +494,33 @@ test('타일 채우기는 모서리와 행 경계를 넘지 않고 한 번에 �
   assert.deepEqual(await ids(), [0,0,0,1,0,0,0,1,0]);
 });
 
+test('모델 가운데 정렬은 모든 층의 상대 위치와 색을 유지하고 한 번에 취소된다', async t => {
+  const page = await openEditor(t);
+  await page.click('#voxelDesk summary');
+  const center = page.locator('#vCenter');
+  const cells = async () => (await downloadJSON(page, () => page.keyboard.press('Control+s'))).data.voxel.cells;
+  assert.ok(await center.isDisabled());
+  const grid = page.locator('#vGrid');
+  await grid.click({ position: { x: 24, y: 24 } });
+  await page.click('#vCopyUp');
+  await page.fill('#vInk', '#000000');
+  await grid.click({ position: { x: 56, y: 40 } });
+  const before = await cells();
+  await center.click();
+  const after = await cells();
+  // Width 3 gives six empty columns on the left. Height 2 gives seven rows above.
+  const expected = Array(4096).fill(0);
+  expected[7 * 16 + 6] = before[17];
+  expected[256 + 7 * 16 + 6] = before[256 + 17];
+  expected[256 + 8 * 16 + 8] = 1;
+  assert.deepEqual(after, expected);
+  assert.ok(await center.isDisabled());
+  await page.click('#vUndo');
+  assert.deepEqual(await cells(), before);
+  await page.click('#vRedo');
+  assert.deepEqual(await cells(), after);
+});
+
 test('현재 층 비우기는 아래층을 보존하고 취소와 복구를 지원한다', async t => {
   const page = await openEditor(t);
   await page.click('#voxelDesk summary');
