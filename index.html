@@ -164,7 +164,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
   <label>타일 크기 <select id="tileSize"><option>8</option><option selected>16</option><option>32</option><option>64</option></select> px</label><label>크기 변경 기준 <select id="mapAnchor"><option value="nw">왼쪽 위</option><option value="ne">오른쪽 위</option><option value="center">가운데</option><option value="sw">왼쪽 아래</option><option value="se">오른쪽 아래</option></select></label>
   <button class="chip" id="resizeMap">적용</button></div>
   <canvas tabindex="0" id="mapOut" aria-label="타일맵 배치 캔버스"></canvas>
-  <div class="chips"><button class="btn" id="mapPNG">지도 PNG</button><button class="btn" id="atlasPNG">타일셋 PNG</button><button class="btn" id="mapJSON">배치 JSON</button><button class="btn" id="mapCSV">배치 CSV</button></div>
+  <div class="chips"><button class="btn" id="mapPNG">지도 PNG</button><button class="btn" id="atlasPNG">타일셋 PNG</button><button class="btn" id="mapJSON">배치 JSON</button><button class="btn" id="mapCSV">배치 CSV</button><button class="btn" id="mapTiled" title="타일셋 PNG와 같은 폴더에 저장하세요" disabled>Tiled 지도 (.tmj)</button></div>
   <p class="foot" id="mapMsg" role="status"></p>
 </details>
 <details id="voxelDesk" class="block mapdesk"><summary>◇ 복셀 작업대</summary>
@@ -960,7 +960,7 @@ function mapButtons(){
  const b=document.createElement('button');b.className='chip'+(m.active===i+1?' active':'');b.title='타일 '+(i+1);
  const icon=document.createElement('canvas');icon.width=icon.height=36;const cx=icon.getContext('2d');cx.imageSmoothingEnabled=false;cx.drawImage(src,0,0,36,36);
  b.append(icon,document.createTextNode(String(i+1)));b.onclick=()=>{m.active=i+1;mapButtons()};return b}));
- $('#atlasPNG').disabled=!m.tiles.length;
+ $('#mapTiled').disabled=$('#atlasPNG').disabled=!m.tiles.length;
 }
 function stamp(cx,tile,x,y,step){
  const ratio=Math.min(step/tile.width,step/tile.height),w=Math.max(1,Math.round(tile.width*ratio)),h=Math.max(1,Math.round(tile.height*ratio));
@@ -1183,6 +1183,22 @@ const atlasCols=()=>Math.min(16,m.tiles.length);
 $('#atlasPNG').onclick=()=>{const c=document.createElement('canvas'),cols=atlasCols();if(!cols)return;
  c.width=cols*m.size;c.height=Math.ceil(m.tiles.length/cols)*m.size;const cx=c.getContext('2d');cx.imageSmoothingEnabled=false;
  m.tiles.forEach((tile,i)=>stamp(cx,tile,i%cols*m.size,Math.floor(i/cols)*m.size,m.size));savePNG(c,'tileset.png')};
+$('#mapTiled').onclick=()=>{
+ const columns=atlasCols();
+ if(!columns)return;
+ // Tiled GIDs start at 1. Meadow also stores tiles row first, with 0 for an empty cell.
+ const tilewidth=m.size,tileheight=m.size,width=m.cols,height=m.rows;
+ const map={
+  type:'map',version:'1.10',orientation:'orthogonal',renderorder:'right-down',infinite:false,
+  tilewidth,tileheight,width,height,nextlayerid:2,nextobjectid:1,
+  layers:[{id:1,name:'Meadow',type:'tilelayer',x:0,y:0,width,height,opacity:1,visible:true,data:m.ids}],
+  tilesets:[{firstgid:1,name:'Meadow',image:'tileset.png',columns,tilecount:m.tiles.length,
+   tilewidth,tileheight,margin:0,spacing:0,imagewidth:columns*tilewidth,
+   imageheight:Math.ceil(m.tiles.length/columns)*tileheight}]
+ };
+ saveBlob(new Blob([JSON.stringify(map)],{type:'application/json'}),'tilemap.tmj');
+ $('#mapMsg').textContent='타일셋 PNG도 저장한 뒤 tileset.png와 tilemap.tmj를 같은 폴더에 두세요.';
+};
 $('#mapCSV').onclick=()=>{
  const rows=[];
  for(let i=0;i<m.ids.length;i+=m.cols)rows.push(m.ids.slice(i,i+m.cols).join(','));
