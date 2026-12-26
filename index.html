@@ -171,7 +171,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
  <p class="foot">16 × 16 × 16 공간입니다. 층을 고르고 왼쪽에 그리면 오른쪽에 입체로 쌓여요. 바로 위층이 비어 있으면 현재 층을 복사할 수 있어요.</p>
  <div class="chips"><label>층 <input type="range" id="vz" min="0" max="15" value="0"> <output id="vzVal">1 / 16</output></label>
  <label>블록 색 <input type="color" id="vInk" value="#9ac5a9"></label><button class="chip" id="vErase" aria-pressed="false">지우개</button>
- <button class="chip" id="vUndo" disabled>복셀 변경 취소</button><button class="chip" id="vRedo" disabled>복셀 다시 실행</button><button class="chip" id="vRotateLayer" disabled>현재 층 90° ↻</button><button class="chip" id="vMirror" title="왼쪽 격자를 기준으로 현재 층만 좌우로 뒤집습니다" disabled>현재 층 좌우 반전</button><button class="chip" id="vGravity" title="모든 층의 빈 공간을 아래부터 메웁니다">중력 적용</button><button class="chip" id="vClearLayer" disabled>현재 층 비우기</button><button class="chip" id="vCopyUp" disabled>위층에 복사</button><button class="chip" id="vFromFrame" disabled>프레임 → 현재 층</button></div>
+ <button class="chip" id="vUndo" disabled>복셀 변경 취소</button><button class="chip" id="vRedo" disabled>복셀 다시 실행</button><button class="chip" id="vRotateLayer" disabled>현재 층 90° ↻</button><button class="chip" id="vMirror" title="왼쪽 격자를 기준으로 현재 층만 좌우로 뒤집습니다" disabled>현재 층 좌우 반전</button><button class="chip" id="vCenter" title="모든 층을 함께 옮겨 격자 중앙에 맞춥니다" disabled>모델 가운데 정렬</button><button class="chip" id="vGravity" title="모든 층의 빈 공간을 아래부터 메웁니다">중력 적용</button><button class="chip" id="vClearLayer" disabled>현재 층 비우기</button><button class="chip" id="vCopyUp" disabled>위층에 복사</button><button class="chip" id="vFromFrame" disabled>프레임 → 현재 층</button></div>
  <div class="vpanels"><figure><figcaption>현재 층 · 연한 점은 아래층</figcaption><canvas tabindex="0" id="vGrid" width="256" height="256" aria-label="복셀 층 편집"></canvas></figure>
  <figure><figcaption>3D 뷰 · 면 편집</figcaption>
  <div class="chips" id="faceTools" aria-label="3D 뷰 도구"><button class="chip active" data-face="orbit" aria-pressed="true">둘러보기</button><button class="chip" data-face="add" aria-pressed="false">＋ 면에 붙이기</button><button class="chip" data-face="remove" aria-pressed="false">− 블록 지우기</button></div>
@@ -1228,6 +1228,18 @@ function* mirrorPairs(){
   }
  }
 }
+// 전체 모델의 격자 범위로 같은 이동량을 구한다. 홀수 여백은 오른쪽과 아래에 둔다.
+function voxelCenterOffset(){
+ let left=16,right=-1,top=16,bottom=-1;
+ for(let i=0;i<vox.cells.length;i++){
+  if(!vox.cells[i])continue;
+  const x=i%16,y=(i>>4)%16;
+  left=Math.min(left,x);right=Math.max(right,x);
+  top=Math.min(top,y);bottom=Math.max(bottom,y);
+ }
+ if(right<0)return 0;
+ return Math.floor((15-left-right)/2)+16*Math.floor((15-top-bottom)/2);
+}
 function copyUpBlocker(){
  if(vox.z===15)return '맨 위층입니다.';
  const start=vox.z*256;
@@ -1245,6 +1257,7 @@ function drawVoxel(){
  $('#vRotateLayer').disabled=!vox.cells.slice(vox.z*256,vox.z*256+256).some(Boolean);
  $('#vLayerPNG').disabled=$('#vClearLayer').disabled=$('#vRotateLayer').disabled;
  $('#vMirror').disabled=mirrorPairs().next().done;
+ $('#vCenter').disabled=!voxelCenterOffset();
  const reason=copyUpBlocker();
  $('#vCopyUp').disabled=!!reason;
  $('#vCopyUp').title=reason||'현재 층의 블록을 바로 위 빈 층에 복사합니다.';
@@ -1479,6 +1492,17 @@ $('#vMirror').onclick=()=>{
  if(!before.size)return;
  recordVoxel(before);drawVoxel();markProject();
  $('#faceMsg').textContent=(vox.z+1)+'층을 격자 기준으로 좌우 반전했습니다.';
+};
+$('#vCenter').onclick=()=>{
+ if(voxelBusy())return;
+ const offset=voxelCenterOffset();
+ if(!offset)return;
+ const moved=new Array(vox.cells.length).fill(0),before=new Map();
+ vox.cells.forEach((color,i)=>{if(color)moved[i+offset]=color});
+ vox.cells.forEach((color,i)=>{if(color!==moved[i])before.set(i,color)});
+ vox.cells=moved;
+ recordVoxel(before);drawVoxel();markProject();
+ $('#faceMsg').textContent='모든 층을 함께 격자 가운데로 옮겼습니다.';
 };
 $('#vGravity').onclick=()=>{
  if(voxelBusy())return;
