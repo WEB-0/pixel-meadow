@@ -870,3 +870,61 @@ test('같은 타일 교체는 흩어진 칸만 바꾸고 한 번에 취소하며
   await replace(1);
   assert.deepEqual(await read(), initial.map(id => id || 1));
 });
+
+test('왕복 재생은 양 끝을 반복하지 않고 같은 순서로 GIF를 저장한다', async t => {
+  const page = await openEditor(t);
+  await page.click('#sample');
+  const read = () => downloadJSON(page, () => page.click('#saveProject'));
+  const original = await read();
+  assert.equal(await page.isChecked('#pingPong'), false);
+  await page.check('#pingPong');
+  const saved = await read();
+  assert.deepEqual(saved.data.frames, original.data.frames);
+  assert.equal(saved.data.view.pingPong, true);
+  const sequence = await page.evaluate(() => {
+    const real = window.setInterval;
+    let tick;
+    window.setInterval = cb => { tick = cb; return 0; };
+    const play = document.querySelector('#play');
+    const frames = [];
+    try {
+      play.click();
+      for (let i = 0; i < 7; i++) {
+        frames.push(parseInt(document.querySelector('#frameNo').textContent));
+        tick();
+      }
+      play.click();
+    } finally { window.setInterval = real; }
+    return frames;
+  });
+  assert.deepEqual(sequence, [1, 2, 3, 4, 3, 2, 1]);
+  const pending = page.waitForEvent('download');
+  await page.click('#gif');
+  const bytes = await readFile(await (await pending).path());
+  const frames = await page.evaluate(async encoded => {
+    const data = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+    const decoder = new ImageDecoder({ data, type: 'image/gif' });
+    await decoder.tracks.ready;
+    const result = [];
+    const canvas = document.createElement('canvas');
+    for (let i = 0; i < decoder.tracks.selectedTrack.frameCount; i++) {
+      const { image } = await decoder.decode({ frameIndex: i });
+      canvas.width = image.displayWidth;
+      canvas.height = image.displayHeight;
+      canvas.getContext('2d').drawImage(image, 0, 0);
+      result.push(canvas.toDataURL());
+      image.close();
+    }
+    decoder.close();
+    return result;
+  }, bytes.toString('base64'));
+  assert.equal(frames.length, 6);
+  assert.notEqual(frames[1], frames[2]);
+  assert.equal(frames[4], frames[2]);
+  assert.equal(frames[5], frames[1]);
+  for (const [project, checked] of [[original, false], [saved, true]]) {
+    page.once('dialog', dialog => dialog.accept());
+    await page.setInputFiles('#projectFile', project.path);
+    await page.waitForFunction(value => document.querySelector('#pingPong').checked === value, checked);
+  }
+});

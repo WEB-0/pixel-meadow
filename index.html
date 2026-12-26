@@ -116,6 +116,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
       <button class="chip" id="sheetView">시트 보기</button>
       <button class="chip" id="sheetMove">시트 선택·이동</button>
       <label class="sub">속도 <select id="fps"><option>4</option><option selected>8</option><option>12</option><option>16</option></select> FPS</label>
+      <label class="check" title="양 끝 프레임을 한 번씩만 보여 줍니다"><input type="checkbox" id="pingPong"> 왕복 재생</label>
       <span class="sval" id="frameNo"></span></div>
     <div class="toolsrow">
       <div class="chips" id="modeSeg">
@@ -438,13 +439,20 @@ $('#sample').onclick=()=>{
  installFrames(frames,'토끼 샘플 4장 · 내 사진 선택');
  frameIndex=0;paintView();
 };
+function playbackOrder(n){
+ const frames=Array.from({length:n},(_,i)=>i);
+ if($('#pingPong').checked)for(let i=n-2;i>0;i--)frames.push(i);
+ return frames;
+}
 function stop(){clearInterval(timer);timer=null;$('#play').textContent='▶ 재생'}
 function start(){stop();setTool('view');frameIndex=frameIndex??0;paintView();$('#play').textContent='Ⅱ 일시정지';
- timer=setInterval(()=>{frameIndex=(frameIndex+1)%state.frames.length;paintView()},1000/Number($('#fps').value))}
+ const order=playbackOrder(state.frames.length);
+ let step=frameIndex;
+ timer=setInterval(()=>{step=(step+1)%order.length;frameIndex=order[step];paintView()},1000/Number($('#fps').value))}
 $('#play').onclick=()=>timer===null?start():stop();
 $('#sheetView').onclick=()=>{stop();setTool('view');frameIndex=null;paintView()};
 $('#sheetMove').onclick=()=>{stop();setTool('move');frameIndex=null;$('#desk').open=true;paintView();out.focus({preventScroll:true})};
-$('#fps').onchange=()=>{if(timer!==null)start()};
+$('#fps').onchange=$('#pingPong').onchange=()=>{if(timer!==null)start()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
 
 $('#run').addEventListener('click', render);
@@ -885,27 +893,28 @@ function indexGIF(rgba){
  }n=colors.length;seen.set(rgb,n);colors.push([rgba[k],rgba[k+1],rgba[k+2]])}index[i]=n;
  }return {index,palette:colors.length===1?[colors[0],[0,0,0]]:colors};
 }
-async function makeGIF(s,fps,z,progress){
+async function makeGIF(s,order,fps,z,progress){
  const w=s.cellW*z,h=s.cellH*z;limits(w,h);
- if(w*h*s.n>64000000)throw Error('GIF가 너무 큽니다. 출력 배율이나 프레임 수를 줄여주세요.');
+ if(w*h*order.length>64000000)throw Error('GIF가 너무 큽니다. 출력 배율이나 프레임 수를 줄여주세요.');
  // Freeze the processed sheet before yielding: edits during encoding cannot mix versions.
  const snapshot=document.createElement('canvas');snapshot.width=s.W;snapshot.height=s.H;
  const cx=snapshot.getContext('2d',{willReadFrequently:true});cx.drawImage(s.small,0,0);
  const enc=meadowGIF(w,h);
- for(let i=0;i<s.n;i++){
+ for(const [step,i] of order.entries()){
  const data=cx.getImageData(i%s.cols*s.cellW,Math.floor(i/s.cols)*s.cellH,s.cellW,s.cellH).data;
  const {index,palette}=indexGIF(data);let pixels=index;
  if(z!==1){pixels=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)pixels[y*w+x]=index[Math.floor(y/z)*s.cellW+Math.floor(x/z)]}
- const delay=Math.round((i+1)*100/fps)-Math.round(i*100/fps);
+ const delay=Math.round((step+1)*100/fps)-Math.round(step*100/fps);
  enc.frame(pixels,palette,delay);
- progress(i+1,s.n);await new Promise(r=>setTimeout(r,0));
+ progress(step+1,order.length);await new Promise(r=>setTimeout(r,0));
  }return enc.finish();
 }
 $('#gif').onclick=async()=>{
  const s=out._sheet;if(exporting||!s||s.n<2)return;const fps=+$('#fps').value,z=+$('#exportScale').value;
  exporting=true;$('#gif').disabled=true;
- try{const blob=await makeGIF(s,fps,z,(i,n)=>$('#notice').textContent='GIF 만드는 중 · '+i+' / '+n);
- saveBlob(blob,'sprite_'+fps+'fps_'+s.cellW*z+'x'+s.cellH*z+'.gif');$('#notice').textContent='반복 GIF 저장 · '+fps+' FPS · '+s.n+'프레임';
+ const order=playbackOrder(s.n);
+ try{const blob=await makeGIF(s,order,fps,z,(i,n)=>$('#notice').textContent='GIF 만드는 중 · '+i+' / '+n);
+ saveBlob(blob,'sprite_'+fps+'fps_'+s.cellW*z+'x'+s.cellH*z+'.gif');$('#notice').textContent='반복 GIF 저장 · '+fps+' FPS · '+order.length+'프레임';
  }catch(e){$('#notice').textContent=e.message}finally{exporting=false;$('#gif').disabled=state.frames.length<2}
 };
 function paintInks(){
@@ -1709,7 +1718,7 @@ function projectSnapshot(){
  const {frames,...settings}=state;
  return {format:fmt,version:1,name:$('#projectName').value,assets,settings,
  frames:frames.map((img,i)=>({asset:ref(img),done:layers[i].done,undone:layers[i].undone})),
- view:{frame:frameIndex,fps:+$('#fps').value,scale:+$('#exportScale').value,ink:$('#ink').value},
+ view:{frame:frameIndex,pingPong:$('#pingPong').checked,fps:+$('#fps').value,scale:+$('#exportScale').value,ink:$('#ink').value},
  map:{cols:m.cols,rows:m.rows,size:m.size,tiles:m.tiles.map(ref),ids:m.ids,active:m.active},
  voxel:{cells:vox.cells,z:vox.z,turn:vox.turn,camera:{...camera},ink:$('#vInk').value}};
 }
@@ -1735,7 +1744,7 @@ function validateProject(p){
  for(const history of [f.done,f.undone]){check(Array.isArray(history));for(const batch of history){check(Array.isArray(batch));points+=batch.length;
  check(points<=2000000&&batch.every(t=>t&&Number.isFinite(t.u)&&t.u>=0&&t.u<1&&Number.isFinite(t.v)&&t.v>=0&&t.v<1&&(t.color===null||hexColor(t.color))&&(t.alpha===undefined||integer(t.alpha,0,255))))}}});
  if(frames.length){const cols=Math.min(frames.length,s.cols);limits(cols*s.res,Math.ceil(frames.length/cols)*maxHeight)}
- check(v&&(v.frame===null||integer(v.frame,0,frames.length-1))&&[4,8,12,16].includes(v.fps)&&[1,2,4,8].includes(v.scale)&&hexColor(v.ink));
+ check(v&&(v.pingPong===undefined||typeof v.pingPong==='boolean')&&(v.frame===null||integer(v.frame,0,frames.length-1))&&[4,8,12,16].includes(v.fps)&&[1,2,4,8].includes(v.scale)&&hexColor(v.ink));
  check(a&&integer(a.cols,1,64)&&integer(a.rows,1,64)&&[8,16,32,64].includes(a.size)&&Array.isArray(a.tiles)&&a.tiles.length<=256&&a.tiles.every(ref));
  check(Array.isArray(a.ids)&&a.ids.length===a.cols*a.rows&&a.ids.every(id=>integer(id,0,a.tiles.length))&&integer(a.active,0,a.tiles.length));
  check(b&&integer(b.z,0,15)&&integer(b.turn,0,3)&&hexColor(b.ink)&&Array.isArray(b.cells)&&b.cells.length===4096&&b.cells.every(n=>integer(n,0,16777216)));
@@ -1760,7 +1769,7 @@ function applyProject({p,imgs}){
  ++loadSerial;stop();stroke=mapStroke=vStroke=null;setTool('view');
  for(const key of Object.keys(state))if(key!=='frames')state[key]=p.settings[key];
  const v=p.view,a=p.map,b=p.voxel;
- $('#projectName').value=p.name;$('#fps').value=v.fps;$('#ink').value=v.ink;$('#exportScale').value=v.scale;
+ $('#projectName').value=p.name;$('#fps').value=v.fps;$('#pingPong').checked=v.pingPong??false;$('#ink').value=v.ink;$('#exportScale').value=v.scale;
  for(const key of ['grid','bg','dither'])$('#'+key).checked=state[key];
  $('#tol').value=state.tol;$('#tolVal').textContent=state.tol;$('#tolWrap').style.display=state.bg?'flex':'none';
  $('#customHex').value=state.customColors.join(', ');$('#customWrap').style.display=state.palId==='custom'?'block':'none';buildPalettes();
@@ -1795,7 +1804,7 @@ async function flushDraft(){
  catch(e){sayProject('자동 저장 실패 · 프로젝트 파일로 저장하세요. '+e.message)}
  finally{writing=false;if(changeId!==seq&&projectReady){clearTimeout(draftTimer);draftTimer=setTimeout(flushDraft,100)}}
 }
-for(const [sel,ev] of [['#projectName','input'],['#customHex','input'],['#ink','input'],['#vInk','input'],['#fps','change'],['#exportScale','change'],['#framePick','change'],['#sheetView','click'],['#bank','click'],['#mapErase','click']])$(sel).addEventListener(ev,markProject);
+for(const [sel,ev] of [['#projectName','input'],['#customHex','input'],['#ink','input'],['#vInk','input'],['#fps','change'],['#pingPong','change'],['#exportScale','change'],['#framePick','change'],['#sheetView','click'],['#bank','click'],['#mapErase','click']])$(sel).addEventListener(ev,markProject);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushDraft()});
 window.addEventListener('pagehide',flushDraft);
 function saveProjectFile(){
