@@ -785,3 +785,28 @@ test('크기 기준에 따라 여백을 붙이고 잘릴 타일이 있을 때만
   await page.click('#mapRedo');
   assert.deepEqual(await read(), original);
 });
+
+test('프레임 순서를 뒤집어도 선택과 각 프레임에 그린 픽셀이 함께 이동한다', async t => {
+  const page = await openEditor(t);
+  await page.click('#sample');
+  if (!await page.locator('#framePick').isVisible()) await page.click('#desk summary');
+  const read = async () => (await downloadJSON(page, () => page.click('#saveProject'))).data;
+  const order = p => p.frames.map(f => ({ ...f, asset: p.assets[f.asset] }));
+  await page.selectOption('#framePick', '0');
+  await page.click('[data-tool="pen"]');
+  await page.click('#out');
+  const orig = await read();
+  assert.ok(orig.frames[0].done.length > 0);
+  await page.click('#reverseFrames');
+  const reversed = await read();
+  assert.equal(reversed.view.frame, orig.frames.length - 1);
+  assert.deepEqual(order(reversed), order(orig).reverse());
+  await page.click('#undo');
+  assert.equal((await read()).frames.at(-1).done.length, 0);
+  await page.click('#redo');
+  await page.click('#sheetView');
+  await page.click('#reverseFrames');
+  const final = await read();
+  assert.equal(final.view.frame, null);
+  assert.deepEqual(order(final), order(orig));
+});
