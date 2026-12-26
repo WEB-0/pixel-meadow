@@ -127,6 +127,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
     <details class="desk" id="desk" hidden><summary>프레임 편집 · 도트 터치업</summary>
       <div class="chips"><label class="sub">선택 <select id="framePick"></select></label>
         <button class="chip" id="prevSlot">← 앞으로</button><button class="chip" id="nextSlot">뒤로 →</button>
+        <button class="chip" id="reverseFrames" title="그림과 편집 내역을 함께 뒤집습니다">순서 뒤집기</button>
         <button class="chip" id="duplicate">복제</button><button class="chip" id="removeFrame">삭제</button>
         <button class="chip" id="append">＋ 사진 추가</button><input id="moreFiles" type="file" accept="image/*" multiple hidden></div>
       <div class="chips" id="brushes"><button class="chip active" data-tool="view">보기</button><button class="chip" data-tool="pen">연필</button>
@@ -398,7 +399,7 @@ function installFrames(imgs,label,newLayers=imgs.map(freshLayer),selected=null){
  $('#extract').disabled=$('#registerAll').disabled=false;$('#extractMsg').textContent='';
  $('#vFromFrame').disabled=false;
  $('#framePick').replaceChildren(new Option('전체 시트',''),...imgs.map((_,i)=>new Option('프레임 '+(i+1),i)));
- $('#removeFrame').disabled=imgs.length<2;$('#gif').disabled=exporting||imgs.length<2;
+ $('#reverseFrames').disabled=$('#removeFrame').disabled=imgs.length<2;$('#gif').disabled=exporting||imgs.length<2;
  $('#run').disabled=$('#download').disabled=false;
  drop.querySelector('b').textContent=label;
  $('#sheetWrap').style.display=imgs.length>1?'block':'none';
@@ -663,6 +664,12 @@ function arrange(action){
  else{j=i+action;if(j<0||j>=f.length)return;[f[i],f[j]]=[f[j],f[i]];[ls[i],ls[j]]=[ls[j],ls[i]]}
  installFrames(f,f.length+'장 · 사진 바꾸기',ls,j);
 }
+$('#reverseFrames').onclick=()=>{
+ const count=state.frames.length;
+ if(count<2)return;
+ const selected=frameIndex===null?null:count-1-frameIndex;
+ installFrames([...state.frames].reverse(),count+'장 · 사진 바꾸기',[...layers].reverse(),selected);
+};
 $('#prevSlot').onclick=()=>arrange(-1);$('#nextSlot').onclick=()=>arrange(1);
 $('#duplicate').onclick=()=>arrange('duplicate');$('#removeFrame').onclick=()=>arrange('remove');
 $('#brushes').onclick=e=>{const b=e.target.closest('[data-tool]');if(!b)return;
