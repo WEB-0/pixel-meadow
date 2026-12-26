@@ -159,7 +159,8 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
   <div id="bank" class="bank" aria-label="등록된 타일"></div>
   <div class="chips"><button class="chip" id="exampleTiles">＋ 초원 타일 6종</button><button class="chip" id="exampleMap">초원 예시 지도 열기</button></div>
   <div class="chips"><label>열 <input id="mapCols" type="number" min="1" max="64" value="12"></label><label>행 <input id="mapRows" type="number" min="1" max="64" value="8"></label>
-  <label>타일 크기 <select id="tileSize"><option>8</option><option selected>16</option><option>32</option><option>64</option></select> px</label><button class="chip" id="resizeMap">적용</button></div>
+  <label>타일 크기 <select id="tileSize"><option>8</option><option selected>16</option><option>32</option><option>64</option></select> px</label><label>크기 변경 기준 <select id="mapAnchor"><option value="nw">왼쪽 위</option><option value="ne">오른쪽 위</option><option value="center">가운데</option><option value="sw">왼쪽 아래</option><option value="se">오른쪽 아래</option></select></label>
+  <button class="chip" id="resizeMap">적용</button></div>
   <canvas tabindex="0" id="mapOut" aria-label="타일맵 배치 캔버스"></canvas>
   <div class="chips"><button class="btn" id="mapPNG">지도 PNG</button><button class="btn" id="atlasPNG">타일셋 PNG</button><button class="btn" id="mapJSON">배치 JSON</button><button class="btn" id="mapCSV">배치 CSV</button></div>
   <p class="foot" id="mapMsg" role="status"></p>
@@ -993,8 +994,19 @@ $('#mapErase').onclick=()=>{m.active=0;mapButtons()};
 $('#resizeMap').onclick=()=>{
  const cols=+$('#mapCols').value,rows=+$('#mapRows').value;
  if(![cols,rows].every(v=>Number.isInteger(v)&&v>=1&&v<=64)){$('#mapMsg').textContent='행과 열은 1~64 사이 정수여야 합니다.';return}
- if(m.ids.some((id,k)=>id&&(k%m.cols>=cols||Math.floor(k/m.cols)>=rows))&&!confirm('새 지도 밖의 타일 배치는 잘립니다. 계속할까요?'))return;
- const ids=Array.from({length:cols*rows},(_,k)=>{const x=k%cols,y=Math.floor(k/cols);return x<m.cols&&y<m.rows?m.ids[y*m.cols+x]:0});
+ const anchor=$('#mapAnchor').value;
+ // 홀수 칸 차이의 여분은 오른쪽·아래쪽에서 늘리거나 자릅니다.
+ const offset=(delta,edge)=>anchor==='center'?Math.trunc(delta/2):anchor.includes(edge)?delta:0;
+ const dx=offset(cols-m.cols,'e'),dy=offset(rows-m.rows,'s');
+ const ids=Array(cols*rows).fill(0);
+ let clipped=0;
+ m.ids.forEach((id,k)=>{
+  if(!id)return;
+  const x=k%m.cols+dx,y=Math.floor(k/m.cols)+dy;
+  if(x<0||y<0||x>=cols||y>=rows)clipped++;
+  else ids[y*cols+x]=id;
+ });
+ if(clipped&&!confirm('새 지도 밖의 타일 '+clipped+'칸이 잘립니다. 계속할까요?'))return;
  replaceLayout(cols,rows,+$('#tileSize').value,ids);$('#mapMsg').textContent=cols+'열 × '+rows+'행 · 타일 '+m.size+' px';
 };
 // 이벤트 사이의 칸을 잇습니다. 격자 밖으로 나가면 다음 진입점에서 새 구간을 시작합니다.
