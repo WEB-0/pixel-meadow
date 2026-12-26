@@ -156,7 +156,7 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
 </div>
 <details id="mapDesk" class="block mapdesk"><summary>▦ 타일맵 작업대</summary>
   <p class="foot">프레임을 타일로 등록하고, 타일을 골라 지도에 그리세요. 등록한 타일은 원본 편집과 별도로 보관됩니다.</p>
-  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapPick" aria-pressed="false" title="지도에서 한 칸을 눌러 타일을 선택합니다 (Alt+클릭)">타일 찍기</button><button class="chip" id="mapFill" aria-pressed="false" title="상하좌우로 이어진 같은 타일을 채웁니다">영역 채우기</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" title="한 획, 지도 크기 변경, 예시 지도 배치를 되돌립니다" disabled>배치 취소</button><button class="chip" id="mapRedo" title="취소한 지도 변경을 다시 적용합니다" disabled>다시 실행</button><button class="chip" id="mapFlipX">배치 좌우 반전</button><button class="chip" id="mapFlipY">배치 상하 반전</button><button class="chip" id="mapRotate" title="타일 그림은 그대로 두고 배치만 시계 방향으로 돌립니다">배치 90° 회전</button><button class="chip" id="mapTrim" title="타일이 있는 가장 바깥쪽 행과 열까지 지도를 줄입니다" disabled>빈 여백 자르기</button><button class="chip" id="mapClear" title="등록한 타일과 지도 크기는 유지합니다" disabled>배치 비우기</button></div>
+  <div class="chips"><button class="chip" id="registerAll" disabled>현재 프레임 전체 등록</button><button class="chip" id="mapPick" aria-pressed="false" title="지도에서 한 칸을 눌러 타일을 선택합니다 (Alt+클릭)">타일 찍기</button><button class="chip" id="mapReplace" aria-pressed="false" disabled title="지도에서 누른 타일을 모두 현재 타일로 바꿉니다">같은 타일 바꾸기</button><button class="chip" id="mapFill" aria-pressed="false" title="상하좌우로 이어진 같은 타일을 채웁니다">영역 채우기</button><button class="chip" id="mapErase">지우개</button><button class="chip" id="mapUndo" title="한 획, 지도 크기 변경, 예시 지도 배치를 되돌립니다" disabled>배치 취소</button><button class="chip" id="mapRedo" title="취소한 지도 변경을 다시 적용합니다" disabled>다시 실행</button><button class="chip" id="mapFlipX">배치 좌우 반전</button><button class="chip" id="mapFlipY">배치 상하 반전</button><button class="chip" id="mapRotate" title="타일 그림은 그대로 두고 배치만 시계 방향으로 돌립니다">배치 90° 회전</button><button class="chip" id="mapTrim" title="타일이 있는 가장 바깥쪽 행과 열까지 지도를 줄입니다" disabled>빈 여백 자르기</button><button class="chip" id="mapClear" title="등록한 타일과 지도 크기는 유지합니다" disabled>배치 비우기</button></div>
   <div id="bank" class="bank" aria-label="등록된 타일"></div>
   <div class="chips"><button class="chip" id="exampleTiles">＋ 초원 타일 6종</button><button class="chip" id="exampleMap">초원 예시 지도 열기</button></div>
   <div class="chips"><label>열 <input id="mapCols" type="number" min="1" max="64" value="12"></label><label>행 <input id="mapRows" type="number" min="1" max="64" value="8"></label>
@@ -945,7 +945,7 @@ function openMap(){ $('#mapDesk').open=true;$('#mapDesk').scrollIntoView({block:
 $('#openMap').onclick=openMap;
 function mapButtons(){
  setPicking(false);
- $('#mapPick').disabled=!m.tiles.length;
+ $('#mapPick').disabled=$('#mapReplace').disabled=!m.tiles.length;
  $('#mapErase').classList.toggle('active',!m.active);syncMapHistory();
  $('#bank').replaceChildren(...m.tiles.map((src,i)=>{
  const b=document.createElement('button');b.className='chip'+(m.active===i+1?' active':'');b.title='타일 '+(i+1);
@@ -1028,7 +1028,17 @@ function* strokeCells(stroke,e,cols,rows){
   yield row*cols+col;
  }
 }
+function setReplacing(on){
+ $('#mapReplace').classList.toggle('active',on);
+ $('#mapReplace').setAttribute('aria-pressed',String(on));
+}
+$('#mapReplace').onclick=()=>{
+ const on=$('#mapReplace').getAttribute('aria-pressed')!=='true';
+ setPicking(false);setReplacing(on);
+ $('#mapMsg').textContent=on?'지도에서 한 칸을 누르세요. 같은 번호의 타일을 모두 '+(m.active?m.active+'번으로 바꿉니다.':'지웁니다.'):'타일 바꾸기를 취소했습니다.';
+};
 function setPicking(on){
+ setReplacing(false);
  $('#mapPick').classList.toggle('active',on);
  $('#mapPick').setAttribute('aria-pressed',String(on));
 }
@@ -1075,6 +1085,20 @@ mapOut.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;if(!m.tiles.length
   for(const k of strokeCells({},e,m.cols,m.rows)){
    m.active=m.ids[k];mapButtons();setPicking(false);
    $('#mapMsg').textContent=m.active?'타일 '+m.active+'번 선택':'지우개 선택';
+  }
+  return;
+ }
+ if($('#mapReplace').getAttribute('aria-pressed')==='true'){
+  setReplacing(false);
+  for(const k of strokeCells({},e,m.cols,m.rows)){
+   const old=m.ids[k];
+   if(old===m.active){$('#mapMsg').textContent='같은 타일이어서 배치를 유지했습니다.';return}
+   const before=new Map();
+   m.ids.forEach((id,i)=>{
+    if(id===old){before.set(i,old);m.ids[i]=m.active}
+   });
+   rememberMap({before});refreshMap();
+   $('#mapMsg').textContent=before.size+(m.active?'칸을 '+m.active+'번으로 바꿨습니다.':'칸을 지웠습니다.');
   }
   return;
  }

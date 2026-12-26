@@ -810,3 +810,36 @@ test('프레임 순서를 뒤집어도 선택과 각 프레임에 그린 픽셀�
   assert.equal(final.view.frame, null);
   assert.deepEqual(order(final), order(orig));
 });
+
+test('같은 타일 교체는 흩어진 칸만 바꾸고 한 번에 취소하며 빈 칸과 지우개도 처리한다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  await page.click('#exampleTiles');
+  const read = async () => (await downloadJSON(page, () => page.click('#mapJSON'))).data.tileIds;
+  const grid = page.locator('#mapOut');
+  const box = await grid.boundingBox();
+  const cell = x => grid.click({position:{x:(x+.5)*box.width/12,y:box.height/16}});
+  const replace = async x => {
+    await page.click('#mapReplace');
+    await cell(x);
+    assert.equal(await page.getAttribute('#mapReplace', 'aria-pressed'), 'false');
+  };
+  await page.click('#bank button:first-child');
+  await cell(0); await cell(4);
+  await page.click('#bank button:nth-child(3)');
+  await cell(2);
+  const initial = await read();
+  await page.click('#bank button:nth-child(2)');
+  await replace(0);
+  assert.deepEqual((await read()).slice(0, 5), [2,0,3,0,2]);
+  await replace(4);
+  await page.click('#mapUndo');
+  assert.deepEqual(await read(), initial);
+  await page.click('#mapRedo');
+  await page.click('#mapErase');
+  await replace(4);
+  assert.deepEqual((await read()).filter(Boolean), [3]);
+  await page.click('#bank button:first-child');
+  await replace(1);
+  assert.deepEqual(await read(), initial.map(id => id || 1));
+});
