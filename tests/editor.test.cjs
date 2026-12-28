@@ -994,3 +994,32 @@ test('한 칸 순환 이동은 빈 칸을 포함해 경계를 넘기고 타일�
   await buttons.nth(2).click();
   assert.deepEqual(await read(), original);
 });
+
+test('GIMP 팔레트 파일은 프리셋과 직접 입력하거나 추출한 색을 순서대로 담는다', async t => {
+  const page = await openEditor(t);
+  const save = page.locator('#savePalette');
+  async function palette(id) {
+    const pending = page.waitForEvent('download');
+    await save.click();
+    const file = await pending;
+    assert.equal(file.suggestedFilename(), 'palette-' + id + '.gpl');
+    return (await readFile(await file.path(), 'utf8')).trimEnd().split('\n');
+  }
+  await page.click('#palList [data-id="1bit"]');
+  assert.deepEqual(await palette('1bit'), [
+    'GIMP Palette', 'Name: Pixel Meadow 1bit', 'Columns: 2', '#',
+    '  0   0   0\t#000000', '255 255 255\t#ffffff'
+  ]);
+  await page.click('#palList [data-id="none"]');
+  assert.ok(await save.isDisabled());
+  await page.click('#palList [data-id="custom"]');
+  await page.fill('#customHex', '');
+  assert.ok(await save.isDisabled());
+  await page.fill('#customHex', '#0099FF, fe0102');
+  assert.deepEqual((await palette('custom')).slice(4), ['  0 153 255\t#0099ff', '254   1   2\t#fe0102']);
+  await page.click('#sample');
+  await page.click('#extract');
+  const hex = (await page.inputValue('#customHex')).split(', ');
+  assert.ok(hex.length > 0 && hex.length <= 8);
+  assert.deepEqual((await palette('custom')).slice(4).map(line => line.split('\t')[1]), hex);
+});
