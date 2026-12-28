@@ -962,3 +962,35 @@ test('Tiled 지도는 여러 줄 타일셋 PNG와 같은 크기·타일 번호�
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [set.imagewidth, set.imageheight]);
   assert.deepEqual([map.tilewidth, map.tileheight], [native.tileSize, native.tileSize]);
 });
+
+test('한 칸 순환 이동은 빈 칸을 포함해 경계를 넘기고 타일과 변경 이력을 보존한다', async t => {
+  const page = await openEditor(t);
+  await page.click('#mapDesk summary');
+  const buttons = page.locator('#mapShift button');
+  assert.equal(await page.locator('#mapShift button:disabled').count(), 4);
+  await page.click('#exampleMap');
+  const read = async () => (await downloadJSON(page, () => page.keyboard.press('Control+s'))).data.map;
+  const original = await read();
+  const { cols, rows, ids } = original;
+  const shifted = (dx, dy) => {
+    const moved = Array(ids.length);
+    ids.forEach((id, i) => {
+      const x = (i % cols + dx + cols) % cols;
+      const y = (Math.floor(i / cols) + dy + rows) % rows;
+      moved[y * cols + x] = id;
+    });
+    return { ...original, ids: moved };
+  };
+  await buttons.nth(0).click();
+  assert.deepEqual(await read(), shifted(-1, 0));
+  await page.click('#mapUndo');
+  assert.deepEqual(await read(), original);
+  await page.click('#mapRedo');
+  assert.deepEqual(await read(), shifted(-1, 0));
+  await buttons.nth(1).click();
+  assert.deepEqual(await read(), shifted(-1, -1));
+  await buttons.nth(3).click();
+  assert.deepEqual(await read(), shifted(0, -1));
+  await buttons.nth(2).click();
+  assert.deepEqual(await read(), original);
+});
