@@ -163,6 +163,13 @@ button,input,select{font:inherit}button{cursor:pointer}button:focus-visible,inpu
   <div class="chips"><label>열 <input id="mapCols" type="number" min="1" max="64" value="12"></label><label>행 <input id="mapRows" type="number" min="1" max="64" value="8"></label>
   <label>타일 크기 <select id="tileSize"><option>8</option><option selected>16</option><option>32</option><option>64</option></select> px</label><label>크기 변경 기준 <select id="mapAnchor"><option value="nw">왼쪽 위</option><option value="ne">오른쪽 위</option><option value="center">가운데</option><option value="sw">왼쪽 아래</option><option value="se">오른쪽 아래</option></select></label>
   <button class="chip" id="resizeMap">적용</button></div>
+  <div class="chips" id="mapShift" role="group" aria-label="배치 순환 이동">
+   <span>한 칸 순환 이동</span>
+   <button class="chip" data-dx="-1" aria-label="왼쪽으로 한 칸 순환" disabled>←</button>
+   <button class="chip" data-dy="-1" aria-label="위로 한 칸 순환" disabled>↑</button>
+   <button class="chip" data-dy="1" aria-label="아래로 한 칸 순환" disabled>↓</button>
+   <button class="chip" data-dx="1" aria-label="오른쪽으로 한 칸 순환" disabled>→</button>
+  </div>
   <canvas tabindex="0" id="mapOut" aria-label="타일맵 배치 캔버스"></canvas>
   <div class="chips"><button class="btn" id="mapPNG">지도 PNG</button><button class="btn" id="atlasPNG">타일셋 PNG</button><button class="btn" id="mapJSON">배치 JSON</button><button class="btn" id="mapCSV">배치 CSV</button><button class="btn" id="mapTiled" title="타일셋 PNG와 같은 폴더에 저장하세요" disabled>Tiled 지도 (.tmj)</button></div>
   <p class="foot" id="mapMsg" role="status"></p>
@@ -974,7 +981,11 @@ function drawMap(target,step,grid){
 }
 function refreshMap(){drawMap(mapOut,24,true);mapButtons();markProject()}
 function syncMapHistory(){
- $('#mapTrim').disabled=$('#mapClear').disabled=!m.ids.some(Boolean);
+ const empty=!m.ids.some(Boolean);
+ $('#mapTrim').disabled=$('#mapClear').disabled=empty;
+ for(const b of $('#mapShift').querySelectorAll('button')){
+  b.disabled=empty||(b.dataset.dx?m.cols:m.rows)===1;
+ }
  $('#mapUndo').disabled=!m.undo.length;
  $('#mapRedo').disabled=!m.redo.length;
 }
@@ -1134,6 +1145,19 @@ function restoreMap(from,to,message){
  refreshMap();
  $('#mapMsg').textContent=message+' '+m.cols+'열 × '+m.rows+'행 · 타일 '+m.size+' px';
 }
+$('#mapShift').addEventListener('click',e=>{
+ const button=e.target.closest('button');
+ if(!button||button.disabled)return;
+ const dx=Number(button.dataset.dx||0),dy=Number(button.dataset.dy||0);
+ const {cols,rows,size,ids}=m;
+ const moved=ids.map((_,i)=>{
+  const x=(i%cols-dx+cols)%cols;
+  const y=(Math.floor(i/cols)-dy+rows)%rows;
+  return ids[y*cols+x];
+ });
+ replaceLayout(cols,rows,size,moved);
+ $('#mapMsg').textContent='배치를 한 칸 옮겼어요. 경계를 넘은 칸은 반대편에 이어집니다.';
+});
 function reflectLayout(horizontal){
  const ids=m.ids.map((_,i)=>{
   const x=i%m.cols,y=Math.floor(i/m.cols);
