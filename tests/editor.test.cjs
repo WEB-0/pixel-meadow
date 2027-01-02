@@ -1023,3 +1023,78 @@ test('GIMP 팔레트 파일은 프리셋과 직접 입력하거나 추출한 색
   assert.ok(hex.length > 0 && hex.length <= 8);
   assert.deepEqual((await palette('custom')).slice(4).map(line => line.split('\t')[1]), hex);
 });
+
+test('팔레트 열기로 저장한 GPL을 다시 적용하고 프로젝트에 같은 색을 남긴다', async t => {
+  const page = await openEditor(t);
+  await page.click('#sample');
+  await page.click('#palList [data-id="1bit"]');
+  const image = () => page.locator('#out').evaluate(el => el._sheet.small.toDataURL());
+  const expectedImage = await image();
+  const pending = page.waitForEvent('download');
+  await page.click('#savePalette');
+  const saved = await pending;
+  await page.click('#palList [data-id="none"]');
+  assert.notEqual(await image(), expectedImage);
+  assert.ok(await page.isDisabled('#savePalette'));
+  const picker = page.waitForEvent('filechooser');
+  await page.click('#loadPalette');
+  await (await picker).setFiles(await saved.path());
+  await page.waitForFunction(() => document.querySelector('#extractMsg').textContent.includes('2색'));
+  assert.equal(await page.getAttribute('#palList [data-id="custom"]', 'aria-pressed'), 'true');
+  assert.equal(await image(), expectedImage);
+  assert.equal(await page.inputValue('#customHex'), '#000000, #ffffff');
+  assert.equal(await page.locator('#inks button').count(), 2);
+  assert.ok(await page.isEnabled('#savePalette'));
+  const { data } = await downloadJSON(page, () => page.click('#saveProject'));
+  assert.equal(data.settings.palId, 'custom');
+  assert.deepEqual(data.settings.customColors, ['#000000', '#ffffff']);
+});
+
+test('팔레트 열기는 이름과 주석을 건너뛰고 잘못된 파일에서는 기존 색을 유지한다', async t => {
+  const page = await openEditor(t);
+  const load = async (text, expected) => {
+    await page.setInputFiles('#paletteFile', {
+      name: '내 색.gpl', mimeType: 'text/plain', buffer: Buffer.from(text)
+    });
+    await page.waitForFunction(s => document.querySelector('#extractMsg').textContent.includes(s), expected);
+    assert.equal(await page.inputValue('#paletteFile'), '');
+  };
+  const valid = '\uFEFFGIMP Palette\r\nName: 정원\r\nColumns: 2\r\n# 주석\r\n\r\n  1\t21 255  123 #123456\r\n255 0 2\r\n1 21 255';
+  const colors = '#0115ff, #ff0002, #0115ff';
+  await load(valid, '3색');
+  assert.equal(await page.inputValue('#customHex'), colors);
+  for (const [text, message] of [
+    ['0 0 0', 'GIMP'],
+    ['GIMP Palette\n# empty', '색이 없어요'],
+    ['GIMP Palette\n0 0 0\n256 2 3', '3번째 줄'],
+    ['GIMP Palette\n12 22', '2번째 줄'],
+    ['GIMP Palette\n' + '0 0 0\n'.repeat(4097), '4096색'],
+    ['#'.repeat(256 * 1024 + 1), '256 KB']
+  ]) {
+    await load(text, message);
+    assert.equal(await page.inputValue('#customHex'), colors);
+    assert.equal(await page.getAttribute('#palList [data-id="custom"]', 'aria-pressed'), 'true');
+  }
+  await page.click('#palList [data-id="none"]');
+  await load(valid, '3색');
+  assert.ok(await page.isVisible('#customHex'));
+});
+
+test('팔레트 파일을 읽는 도중 선택한 다른 색을 나중에 덮어쓰지 않는다', async t => {
+  const page = await openEditor(t);
+  await page.evaluate(async () => {
+    const input = document.querySelector('#paletteFile');
+    const files = new DataTransfer();
+    const file = new File([], 'slow.gpl');
+    let finish;
+    file.text = () => new Promise(resolve => { finish = resolve; });
+    files.items.add(file);
+    input.files = files.files;
+    const pending = input.onchange({target: input});
+    document.querySelector('#palList [data-id="1bit"]').click();
+    finish('GIMP Palette\n255 0 0');
+    await pending;
+  });
+  assert.equal(await page.getAttribute('#palList [data-id="1bit"]', 'aria-pressed'), 'true');
+  assert.equal(await page.textContent('#extractMsg'), '');
+});
