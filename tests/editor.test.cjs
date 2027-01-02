@@ -1098,3 +1098,94 @@ test('팔레트 파일을 읽는 도중 선택한 다른 색을 나중에 덮어
   assert.equal(await page.getAttribute('#palList [data-id="1bit"]', 'aria-pressed'), 'true');
   assert.equal(await page.textContent('#extractMsg'), '');
 });
+
+async function clickFrameCell(page, x, y) {
+  const canvas = page.locator('#out');
+  const position = await canvas.evaluate((el, [x,y]) => {
+    const {cellW, cellH} = el._sheet;
+    const scale = Math.min(el.clientWidth/cellW, el.clientHeight/cellH);
+    return {x: el.clientWidth/2 + (x + .5 - cellW/2)*scale,
+            y: el.clientHeight/2 + (y + .5 - cellH/2)*scale};
+  }, [x, y]);
+  await canvas.click({ position });
+}
+
+test('채우기는 대각선 너머로 번지지 않고 같은 색을 다시 눌러도 한 획으로 취소된다', async t => {
+  const page = await openEditor(t);
+  await page.click('[data-res="8"]');
+  await page.click('#blank');
+  await clickFrameCell(page, 0, 1);
+  await clickFrameCell(page, 1, 0);
+  const image = () => page.locator('#out').evaluate(el => el._sheet.small.toDataURL());
+  const before = await image();
+  await page.click('[data-tool="fill"]');
+  await page.locator('#inks button').first().click();
+  assert.equal(await page.getAttribute('[data-tool="fill"]', 'aria-pressed'), 'true');
+  await clickFrameCell(page, 1, 1);
+  const filled = await image();
+  assert.notEqual(filled, before);
+  await clickFrameCell(page, 7, 7);
+  const saved = await downloadJSON(page, () => page.click('#saveProject'));
+  const strokes = saved.data.frames[0].done;
+  assert.deepEqual(strokes.map(s => s.length), [1, 1, 61]);
+  assert.ok(strokes[2].every(p => p.u > 1/8 || p.v > 1/8));
+  await page.click('#undo');
+  assert.equal(await image(), before);
+  await page.click('#redo');
+  assert.equal(await image(), filled);
+  await page.click('#rotate');
+  page.once('dialog', dialog => dialog.accept());
+  await page.setInputFiles('#projectFile', saved.path);
+  await page.waitForFunction(() => document.querySelector('#fileStatus').textContent.includes('열었습니다'));
+  assert.equal(await image(), filled);
+  await page.click('#undo');
+  assert.equal(await image(), before);
+});
+
+test('채우기는 같은 RGB의 투명도를 구별하고 다른 프레임과 위쪽 여백을 건드리지 않는다', async t => {
+  const page = await openEditor(t);
+  await page.click('[data-res="8"]');
+  await page.click('#palList [data-id="none"]');
+  const images = await page.evaluate(() => [8, 4].map(height => {
+    const c = document.createElement('canvas');
+    c.width = 8;
+    c.height = height;
+    const cx = c.getContext('2d');
+    cx.fillRect(0, 0, 4, height);
+    cx.globalAlpha = .5;
+    cx.fillRect(4, 0, 4, height);
+    return c.toDataURL().split(',')[1];
+  }));
+  await page.setInputFiles('#file', images.map((s,i) => ({
+    name: i + '.png', mimeType: 'image/png', buffer: Buffer.from(s, 'base64')
+  })));
+  await page.click('#desk summary');
+  await page.selectOption('#framePick', '1');
+  await page.click('[data-tool="fill"]');
+  await page.fill('#ink', '#ff0033');
+  await clickFrameCell(page, 6, 2);
+  assert.ok(await page.isDisabled('#undo'));
+  await clickFrameCell(page, 6, 6);
+  const {data} = await downloadJSON(page, () => page.click('#saveProject'));
+  assert.deepEqual(data.frames[0].done, []);
+  const [batch] = data.frames[1].done;
+  assert.equal(batch.length, 16);
+  assert.ok(batch.every(p => p.color === '#ff0033' && p.u > .5 && p.alpha === 255));
+  assert.deepEqual([...new Set(batch.map(p => p.v))].sort(), [.125, .375, .625, .875]);
+});
+
+test('채우기는 128칸 크기의 빈 프레임 전체를 한 번에 칠하고 취소한다', async t => {
+  const page = await openEditor(t);
+  await page.click('[data-res="128"]');
+  await page.click('#blank');
+  await page.click('[data-tool="fill"]');
+  await page.fill('#ink', '#123456');
+  await page.click('#out');
+  const alpha = () => page.locator('#out').evaluate(el => {
+    const canvas = el._sheet.small;
+    return canvas.getContext('2d').getImageData(0,0,128,128).data.filter((v,i) => i%4 === 3 && v === 255).length;
+  });
+  assert.equal(await alpha(), 128*128);
+  await page.click('#undo');
+  assert.equal(await alpha(), 0);
+});
